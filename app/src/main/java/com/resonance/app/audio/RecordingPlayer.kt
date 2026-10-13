@@ -6,6 +6,7 @@ import android.media.AudioTrack
 import android.util.Log
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import java.io.File
 import kotlin.math.PI
 import kotlin.math.cos
 
@@ -20,7 +21,8 @@ class RecordingPlayer(private val sampleRate: Int = ResonanceEngine.SR) {
     private val _playing = MutableStateFlow(false)
     val playing: StateFlow<Boolean> = _playing
 
-    private var data = ShortArray(0)
+    @Volatile private var source: WavFile? = null
+    @Volatile private var length = 0
     @Volatile var speed = 1.0
     @Volatile private var pos = 0.0
     @Volatile private var loopStart = -1
@@ -28,9 +30,17 @@ class RecordingPlayer(private val sampleRate: Int = ResonanceEngine.SR) {
     @Volatile private var run = false
     private var thread: Thread? = null
 
-    val durationMs: Long get() = data.size * 1000L / sampleRate
+    val durationMs: Long get() = length * 1000L / sampleRate
 
-    fun load(samples: ShortArray) { stop(); data = samples; pos = 0.0; _position.value = 0 }
+    /** Opens [file] for playback. Samples are read from disk while playing, so long takes use no extra memory. */
+    fun load(file: File) {
+        release()
+        val s = WavFile(file)
+        source = s; length = s.size; pos = 0.0; _position.value = 0
+    }
+
+    /** Stops playback and closes the file. */
+    fun release() { stop(); source?.close(); source = null; length = 0 }
 
     fun setLoop(startMs: Long?, endMs: Long?) {
         if (startMs == null || endMs == null || endMs <= startMs) { loopStart = -1; loopEnd = -1; return }
@@ -38,13 +48,13 @@ class RecordingPlayer(private val sampleRate: Int = ResonanceEngine.SR) {
     }
 
     fun seekMs(ms: Long) {
-        pos = (ms * sampleRate / 1000.0).coerceIn(0.0, data.size.toDouble())
+        pos = (ms * sampleRate / 1000.0).coerceIn(0.0, length.toDouble())
         _position.value = ms
     }
 
     fun play() {
-        if (run || data.isEmpty()) return
-        if (pos >= data.size - 1) pos = 0.0
+        if (run || length == 0) return
+        if (pos >= length - 1) pos = 0.0
         run = true
         _playing.value = true
         thread = Thread({ loop() }, "resonance-play").also { it.start() }
@@ -60,9 +70,10 @@ class RecordingPlayer(private val sampleRate: Int = ResonanceEngine.SR) {
         val win = FloatArray(grain) { (0.5 - 0.5 * cos(2.0 * PI * it / grain)).toFloat() }
         val tail = FloatArray(hop)
         val out = FloatArray(hop)
-        val data = data // load() may swap the array while this thread is still winding down
+        val buf = ShortArray(grain)
         var track: AudioTrack? = null
         try {
+            val src = source ?: return
             val minBuf = AudioTrack.getMinBufferSize(sampleRate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_FLOAT)
             val t = AudioTrack.Builder()
                 .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
@@ -74,18 +85,17 @@ class RecordingPlayer(private val sampleRate: Int = ResonanceEngine.SR) {
             t.play()
             while (run) {
                 val start = pos.toInt()
+                src.read(start, buf, grain)
                 for (i in 0 until hop) {
-                    val a = start + i
-                    val b = start + hop + i
-                    val sa = if (a in data.indices) data[a] / 32768f * win[i] else 0f
-                    val sb = if (b in data.indices) data[b] / 32768f * win[hop + i] else 0f
+                    val sa = buf[i] / 32768f * win[i]
+                    val sb = buf[hop + i] / 32768f * win[hop + i]
                     out[i] = tail[i] + sa
                     tail[i] = sb
                 }
                 if (t.write(out, 0, hop, AudioTrack.WRITE_BLOCKING) < 0) break
                 pos += hop * speed
                 if (loopEnd > 0 && pos >= loopEnd) pos = loopStart.toDouble()
-                if (pos >= data.size) { run = false }
+                if (pos >= src.size) { run = false }
                 _position.value = (pos * 1000 / sampleRate).toLong()
             }
         } catch (e: Throwable) {

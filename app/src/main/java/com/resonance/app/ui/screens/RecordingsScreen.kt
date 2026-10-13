@@ -46,6 +46,7 @@ import com.resonance.app.ui.theme.ResType
 import com.resonance.app.ui.theme.ScreenColumn
 import com.resonance.app.ui.theme.ToggleRow
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import kotlin.math.max
@@ -152,22 +153,33 @@ fun RecordingDetailScreen(vm: MainViewModel, nav: NavController, id: String) {
     var rename by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
 
-    DisposableEffect(Unit) { onDispose { player.stop() } }
+    DisposableEffect(Unit) { onDispose { player.release() } }
     LaunchedEffect(meta?.id) {
         val m = meta ?: return@LaunchedEffect
         withContext(Dispatchers.Default) {
-            // A missing or unreadable file must not crash the screen; it just shows an empty take.
-            val samples = try { WavReader.read(session.recordingsRepo.fileOf(m)) } catch (e: java.io.IOException) { ShortArray(0) }
-            player.load(samples)
-            val bins = 160
-            val per = max(1, samples.size / bins)
-            peaks = FloatArray(bins) { b ->
-                var mx = 0
-                val from = b * per
-                for (i in from until minOf(samples.size, from + per)) mx = max(mx, abs(samples[i].toInt()))
-                mx / 32768f * 1.6f
+            val file = session.recordingsRepo.fileOf(m)
+            try {
+                player.load(file)
+                // One streaming pass builds the waveform and the pitch graph, whatever the length of the take.
+                val bins = 160
+                val per = max(1, WavReader.sampleCount(file) / bins)
+                val maxes = IntArray(bins)
+                val analyzer = PitchAnalysis.Analyzer(ResonanceEngine.SR, settings.tuning)
+                var index = 0
+                WavReader.forEachBlock(file) { block, n ->
+                    ensureActive() // leaving the screen abandons the pass
+                    for (i in 0 until n) {
+                        val b = (index + i) / per
+                        if (b < bins) maxes[b] = max(maxes[b], abs(block[i].toInt()))
+                    }
+                    index += n
+                    analyzer.feed(block, n)
+                }
+                peaks = FloatArray(bins) { maxes[it] / 32768f * 1.6f }
+                graph = analyzer.points
+            } catch (e: java.io.IOException) {
+                // A missing or unreadable file must not crash the screen; it just shows an empty take.
             }
-            graph = PitchAnalysis.analyze(samples, ResonanceEngine.SR, settings.tuning)
             analysing = false
         }
     }
@@ -223,7 +235,7 @@ fun RecordingDetailScreen(vm: MainViewModel, nav: NavController, id: String) {
     if (confirmDelete) androidx.compose.material3.AlertDialog(
         onDismissRequest = { confirmDelete = false },
         title = { Text("Delete this recording?", style = ResType.label) },
-        confirmButton = { androidx.compose.material3.TextButton({ player.stop(); vm.deleteRecording(meta); confirmDelete = false; nav.popBackStack() }) { Text("Delete", color = com.resonance.app.ui.theme.LocalAccent.current) } },
+        confirmButton = { androidx.compose.material3.TextButton({ player.release(); vm.deleteRecording(meta); confirmDelete = false; nav.popBackStack() }) { Text("Delete", color = com.resonance.app.ui.theme.LocalAccent.current) } },
         dismissButton = { androidx.compose.material3.TextButton({ confirmDelete = false }) { Text("Cancel", color = com.resonance.app.ui.theme.LocalAccent.current) } },
     )
 }
