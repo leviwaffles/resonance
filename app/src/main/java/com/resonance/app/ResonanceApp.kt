@@ -8,6 +8,7 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import androidx.core.content.ContextCompat
 import com.resonance.app.audio.ResonanceEngine
+import com.resonance.app.data.CrashLog
 import com.resonance.app.data.RecordingsRepository
 import com.resonance.app.data.SettingsRepository
 import com.resonance.app.data.SetupsRepository
@@ -23,6 +24,7 @@ class ResonanceApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        CrashLog.install(this)
         engine = ResonanceEngine(this)
         session = PracticeSession(
             this, engine, SettingsRepository(this), SetupsRepository(this), RecordingsRepository(this)

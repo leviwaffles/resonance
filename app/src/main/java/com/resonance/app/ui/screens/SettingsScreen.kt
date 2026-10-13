@@ -1,5 +1,6 @@
 package com.resonance.app.ui.screens
 
+import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,15 +24,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.resonance.app.MainViewModel
 import com.resonance.app.audio.ClickSound
 import com.resonance.app.audio.PitchMath
 import com.resonance.app.audio.TemperamentType
+import com.resonance.app.data.CrashLog
 import com.resonance.app.data.FocusBehavior
 import com.resonance.app.ui.theme.AccentButton
 import com.resonance.app.ui.theme.AccentColors
@@ -72,6 +76,8 @@ fun SettingsScreen(vm: MainViewModel, nav: NavController) {
     val session = vm.session
     val s by session.settings.collectAsStateWithLifecycle()
     var confirmReset by remember { mutableStateOf(false) }
+    val ctx = LocalContext.current
+    var crashes by remember { mutableStateOf(CrashLog.count(CrashLog.file(ctx))) }
 
     ScreenColumn(title = "Settings") {
         ResCard {
@@ -134,6 +140,16 @@ fun SettingsScreen(vm: MainViewModel, nav: NavController) {
         }
         ResCard(onClick = { nav.navigate("setups") }) { SectionHeader("Setups") }
         ResCard(onClick = { nav.navigate("about") }) { SectionHeader("About Resonance") }
+        ResCard {
+            Text("Crash log", style = ResType.label)
+            Caption(if (crashes == 0) "No crashes recorded. Nothing is sent unless you share the report." else "$crashes recorded. Nothing is sent unless you share the report.")
+            AccentButton("Share crash report", {
+                val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".fileprovider", CrashLog.buildReport(ctx))
+                val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                ctx.startActivity(Intent.createChooser(send, "Share crash report"))
+            }, Modifier.fillMaxWidth(), filled = false)
+            if (crashes > 0) AccentButton("Clear crash log", { CrashLog.clear(ctx); crashes = 0 }, Modifier.fillMaxWidth(), filled = false)
+        }
         AccentButton("Reset all settings", { confirmReset = true }, Modifier.fillMaxWidth(), filled = false)
     }
     if (confirmReset) AlertDialog(
