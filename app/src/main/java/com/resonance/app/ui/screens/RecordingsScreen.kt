@@ -156,7 +156,8 @@ fun RecordingDetailScreen(vm: MainViewModel, nav: NavController, id: String) {
     LaunchedEffect(meta?.id) {
         val m = meta ?: return@LaunchedEffect
         withContext(Dispatchers.Default) {
-            val samples = WavReader.read(session.recordingsRepo.fileOf(m))
+            // A missing or unreadable file must not crash the screen; it just shows an empty take.
+            val samples = try { WavReader.read(session.recordingsRepo.fileOf(m)) } catch (e: java.io.IOException) { ShortArray(0) }
             player.load(samples)
             val bins = 160
             val per = max(1, samples.size / bins)

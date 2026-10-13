@@ -3,6 +3,7 @@ package com.resonance.app.audio
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
+import android.util.Log
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.PI
@@ -59,15 +60,18 @@ class RecordingPlayer(private val sampleRate: Int = ResonanceEngine.SR) {
         val win = FloatArray(grain) { (0.5 - 0.5 * cos(2.0 * PI * it / grain)).toFloat() }
         val tail = FloatArray(hop)
         val out = FloatArray(hop)
-        val minBuf = AudioTrack.getMinBufferSize(sampleRate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_FLOAT)
-        val track = AudioTrack.Builder()
-            .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
-            .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_FLOAT).setSampleRate(sampleRate).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
-            .setTransferMode(AudioTrack.MODE_STREAM)
-            .setBufferSizeInBytes(maxOf(minBuf, hop * 4 * 4))
-            .build()
-        track.play()
+        val data = data // load() may swap the array while this thread is still winding down
+        var track: AudioTrack? = null
         try {
+            val minBuf = AudioTrack.getMinBufferSize(sampleRate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_FLOAT)
+            val t = AudioTrack.Builder()
+                .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
+                .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_FLOAT).setSampleRate(sampleRate).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
+                .setTransferMode(AudioTrack.MODE_STREAM)
+                .setBufferSizeInBytes(maxOf(minBuf, hop * 4 * 4))
+                .build()
+            track = t
+            t.play()
             while (run) {
                 val start = pos.toInt()
                 for (i in 0 until hop) {
@@ -78,15 +82,18 @@ class RecordingPlayer(private val sampleRate: Int = ResonanceEngine.SR) {
                     out[i] = tail[i] + sa
                     tail[i] = sb
                 }
-                track.write(out, 0, hop, AudioTrack.WRITE_BLOCKING)
+                if (t.write(out, 0, hop, AudioTrack.WRITE_BLOCKING) < 0) break
                 pos += hop * speed
                 if (loopEnd > 0 && pos >= loopEnd) pos = loopStart.toDouble()
                 if (pos >= data.size) { run = false }
                 _position.value = (pos * 1000 / sampleRate).toLong()
             }
+        } catch (e: Throwable) {
+            // An uncaught exception on this thread would take the whole app down; playback just stops instead.
+            Log.e("Resonance", "playback stopped", e)
         } finally {
-            runCatching { track.stop() }
-            track.release()
+            runCatching { track?.stop() }
+            runCatching { track?.release() }
             _playing.value = false
             run = false
         }

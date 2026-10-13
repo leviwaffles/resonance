@@ -27,13 +27,13 @@ class ResonanceApp : Application() {
         session = PracticeSession(
             this, engine, SettingsRepository(this), SetupsRepository(this), RecordingsRepository(this)
         )
-        // Keep a foreground service alive while anything is sounding or recording.
+        // Keep a foreground service alive while anything is sounding or recording. The service stops itself
+        // when things go quiet: stopping it from here could beat its startForeground() call, which crashes the app.
         session.scope.launch {
             session.anyActive.collect { active ->
                 // Android 12+ refuses to start a foreground service from the background; that must not crash us.
-                runCatching {
-                    if (active) ContextCompat.startForegroundService(this@ResonanceApp, Intent(this@ResonanceApp, PracticeService::class.java))
-                    else stopService(Intent(this@ResonanceApp, PracticeService::class.java))
+                if (active) runCatching {
+                    ContextCompat.startForegroundService(this@ResonanceApp, Intent(this@ResonanceApp, PracticeService::class.java))
                 }
             }
         }

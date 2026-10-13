@@ -17,6 +17,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 /**
@@ -26,7 +28,8 @@ import kotlinx.coroutines.launch
 class PracticeService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val channelId = "practice"
-    private var summaryJob: kotlinx.coroutines.Job? = null
+    private var watchJob: kotlinx.coroutines.Job? = null
+    private var lastStartId = 0
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -37,24 +40,34 @@ class PracticeService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) {
-            (application as ResonanceApp).session.stopAll()
-            stopSelf()
-            return START_NOT_STICKY
-        }
+        lastStartId = startId
+        val session = (application as ResonanceApp).session
+        if (intent?.action == ACTION_STOP) session.stopAll()
+        // Every start must reach startForeground: the system kills the app if a service requested with
+        // startForegroundService() is stopped first. So the service always goes foreground, then stops itself.
         val n = build("Practice running")
         try {
             if (Build.VERSION.SDK_INT >= 29) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK) else startForeground(1, n)
         } catch (e: Exception) {
-            stopSelf()
+            stopSelf(startId)
             return START_NOT_STICKY
         }
-        val session = (application as ResonanceApp).session
-        summaryJob?.cancel()
-        summaryJob = scope.launch {
-            session.activeSummary.collect { text ->
-                val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
-                nm.notify(1, build(text.ifBlank { "Practice running" }))
+        watchJob?.cancel()
+        watchJob = scope.launch {
+            val summary = launch {
+                session.activeSummary.collect { text ->
+                    val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+                    nm.notify(1, build(text.ifBlank { "Practice running" }))
+                }
+            }
+            // Stop once nothing has been active for a moment; short gaps between notes keep the service up.
+            session.anyActive.collectLatest { active ->
+                if (!active) {
+                    delay(IDLE_STOP_MS)
+                    summary.cancel()
+                    // Passing the start id means a start that is already on its way keeps the service alive.
+                    stopSelf(startId)
+                }
             }
         }
         return START_NOT_STICKY
@@ -81,11 +94,14 @@ class PracticeService : Service() {
     /** Swiping the app away from recents ends the session. */
     override fun onTaskRemoved(rootIntent: Intent?) {
         (application as ResonanceApp).session.stopAll()
-        stopSelf()
+        stopSelf(lastStartId)
         super.onTaskRemoved(rootIntent)
     }
 
     override fun onDestroy() { scope.cancel(); super.onDestroy() }
 
-    companion object { const val ACTION_STOP = "com.resonance.app.STOP" }
+    companion object {
+        const val ACTION_STOP = "com.resonance.app.STOP"
+        private const val IDLE_STOP_MS = 400L
+    }
 }
