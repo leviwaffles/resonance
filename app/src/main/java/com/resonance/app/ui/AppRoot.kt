@@ -1,0 +1,231 @@
+package com.resonance.app.ui
+
+import android.graphics.Color as AColor
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.core.Animatable
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.sp
+import com.resonance.app.ui.theme.PaperLight
+import com.resonance.app.ui.theme.accentTint
+import com.resonance.app.ui.theme.isDark
+import com.resonance.app.ui.theme.onAccentFor
+import com.resonance.app.ui.theme.shadeBrush
+import com.resonance.app.ui.theme.shownAccent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Piano
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavHostController
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.resonance.app.MainViewModel
+import com.resonance.app.ui.screens.AboutScreen
+import com.resonance.app.ui.screens.MetronomeScreen
+import com.resonance.app.ui.screens.OnboardingScreen
+import com.resonance.app.ui.screens.RecordingDetailScreen
+import com.resonance.app.ui.screens.RecordingsScreen
+import com.resonance.app.ui.screens.SettingsScreen
+import com.resonance.app.ui.screens.SetupsScreen
+import com.resonance.app.ui.screens.ToolsScreen
+import com.resonance.app.ui.screens.TunerScreen
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.resonance.app.ui.theme.IconAction
+import com.resonance.app.ui.theme.Ink
+import com.resonance.app.ui.theme.InkHairline
+import com.resonance.app.ui.theme.InkSecondary
+import com.resonance.app.ui.theme.LocalAccent
+import com.resonance.app.ui.theme.Paper
+import com.resonance.app.ui.theme.ResType
+import com.resonance.app.ui.theme.ResonanceTheme
+import com.resonance.app.ui.theme.rememberReduceMotion
+
+private data class Tab(val route: String, val label: String, val icon: ImageVector, val match: String)
+
+private val TABS = listOf(
+    Tab("metronome", "Metronome", Icons.Rounded.Timer, "metronome"),
+    Tab("tune", "Tune", Icons.Rounded.Tune, "tune"),
+    Tab("tools/0", "Tools", Icons.Rounded.Piano, "tools"),
+    Tab("recordings", "Recordings", Icons.Rounded.Mic, "recording"),
+    Tab("settings", "Settings", Icons.Rounded.Settings, "settings"),
+)
+
+@Composable
+fun AppRoot(vm: MainViewModel) {
+    val session = vm.session
+    val loaded by session.loaded.collectAsStateWithLifecycle()
+    val settings by session.settings.collectAsStateWithLifecycle()
+    val dark = isDark(settings.themeMode)
+    val activity = LocalContext.current as? ComponentActivity
+    val navIconsLight = onAccentFor(shownAccent(settings.accentIndex, dark)) == PaperLight
+
+    // Status bar icons follow light/dark; navigation bar icons follow the accent-shaded bottom bar.
+    DisposableEffect(dark, navIconsLight) {
+        activity?.enableEdgeToEdge(
+            statusBarStyle = if (dark) SystemBarStyle.dark(AColor.TRANSPARENT) else SystemBarStyle.light(AColor.TRANSPARENT, AColor.TRANSPARENT),
+            navigationBarStyle = if (navIconsLight) SystemBarStyle.dark(AColor.TRANSPARENT) else SystemBarStyle.light(AColor.TRANSPARENT, AColor.TRANSPARENT),
+        )
+        onDispose { }
+    }
+
+    ResonanceTheme(settings.accentIndex, settings.themeMode) {
+        Box(Modifier.fillMaxSize().background(Paper)) {
+            when {
+                !loaded -> {}
+                !settings.onboardingDone -> OnboardingScreen(vm)
+                else -> MainScaffold(vm)
+            }
+        }
+    }
+}
+
+@Composable
+private fun MainScaffold(vm: MainViewModel) {
+    val session = vm.session
+    val nav = rememberNavController()
+    val settings by session.settings.collectAsStateWithLifecycle()
+    val summary by session.activeSummary.collectAsStateWithLifecycle()
+    val any by session.anyActive.collectAsStateWithLifecycle()
+    val tuner by session.tunerRunning.collectAsStateWithLifecycle()
+    val metroOn by session.metroRunning.collectAsStateWithLifecycle()
+    val beat by session.engine.beat.collectAsStateWithLifecycle()
+    val accent = LocalAccent.current
+    val reduce = rememberReduceMotion()
+    val view = LocalView.current
+    val pulse = remember { Animatable(0f) }
+
+    DisposableEffect(settings.keepAwake, any, tuner) {
+        view.keepScreenOn = settings.keepAwake && (any || tuner)
+        onDispose { view.keepScreenOn = false }
+    }
+    LaunchedEffect(beat.seq) {
+        if (settings.screenPulse && metroOn && !reduce && beat.seq > 0 && beat.audible) {
+            pulse.snapTo(0.10f); pulse.animateTo(0f, tween(220))
+        }
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        Scaffold(
+            containerColor = Paper,
+            bottomBar = {
+                Column {
+                    if (summary.isNotBlank()) NowPlayingStrip(summary) { session.stopAll() }
+                    BottomBar(nav)
+                }
+            },
+        ) { pad ->
+            NavHost(
+                nav, startDestination = "metronome", modifier = Modifier.padding(pad),
+                enterTransition = { fadeIn(tween(200)) }, exitTransition = { fadeOut(tween(150)) },
+                popEnterTransition = { fadeIn(tween(200)) }, popExitTransition = { fadeOut(tween(150)) },
+            ) {
+                composable("tune") { TunerScreen(vm) }
+                composable("metronome") { MetronomeScreen(vm, nav) }
+                composable("tools/{tab}", listOf(navArgument("tab") { type = NavType.IntType })) {
+                    ToolsScreen(vm, it.arguments?.getInt("tab") ?: 0)
+                }
+                composable("recordings") { RecordingsScreen(vm, nav) }
+                composable("recording/{id}", listOf(navArgument("id") { type = NavType.StringType })) {
+                    RecordingDetailScreen(vm, nav, it.arguments?.getString("id") ?: "")
+                }
+                composable("settings") { SettingsScreen(vm, nav) }
+                composable("setups") { SetupsScreen(vm, nav) }
+                composable("about") { AboutScreen() }
+            }
+        }
+        // Non-interactive beat pulse overlay.
+        Box(Modifier.fillMaxSize().drawBehind { drawRect(accent, alpha = pulse.value) })
+    }
+}
+
+@Composable
+private fun NowPlayingStrip(summary: String, onStop: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().background(accentTint(0.16f)).heightIn(min = 48.dp).padding(start = 24.dp, end = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(summary, style = ResType.caption, color = Ink, maxLines = 1, softWrap = false, modifier = Modifier.weight(1f))
+        IconAction(Icons.Rounded.Stop, "Stop all tools", onStop)
+    }
+}
+
+/** Very slim bottom bar: 40dp, icons only (labels are kept for TalkBack), a short bar marks the current tab. */
+@Composable
+private fun BottomBar(nav: NavHostController) {
+    val accent = LocalAccent.current
+    val onAccent = com.resonance.app.ui.theme.LocalOnAccent.current
+    val route = nav.currentBackStackEntryAsState().value?.destination?.route ?: "metronome"
+    Row(Modifier.fillMaxWidth().background(accent).navigationBarsPadding().height(40.dp)) {
+        TABS.forEach { t ->
+            val selected = route.startsWith(t.match) || (t.match == "metronome" && route == "setups") ||
+                (t.match == "settings" && route == "about")
+            val tint = if (selected) onAccent else onAccent.copy(alpha = 0.6f)
+            Column(
+                Modifier.weight(1f).fillMaxHeight()
+                    .clickable(role = androidx.compose.ui.semantics.Role.Tab) {
+                        nav.navigate(t.route) {
+                            popUpTo("metronome") { saveState = true }
+                            launchSingleTop = true
+                            restoreState = t.match != "tools"
+                        }
+                    }
+                    .semantics { contentDescription = if (selected) "${t.label}, selected" else t.label },
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+            ) {
+                Box(
+                    Modifier.width(20.dp).height(2.dp)
+                        .background(if (selected) onAccent else Color.Transparent, androidx.compose.foundation.shape.RoundedCornerShape(1.dp)),
+                )
+                androidx.compose.foundation.layout.Spacer(Modifier.height(4.dp))
+                androidx.compose.material3.Icon(t.icon, contentDescription = null, modifier = Modifier.size(22.dp), tint = tint)
+            }
+        }
+    }
+}

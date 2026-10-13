@@ -1,0 +1,9 @@
+<resources>
+    <style name="Theme.Resonance" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/resonance_surface</item>
+        <item name="android:statusBarColor">@color/resonance_surface</item>
+        <item name="android:navigationBarColor">@color/resonance_surface</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+</resources>
