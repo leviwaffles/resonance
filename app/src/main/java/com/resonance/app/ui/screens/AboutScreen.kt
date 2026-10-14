@@ -35,7 +35,7 @@ fun AboutScreen() {
                 "AndroidX (Core, Activity, Lifecycle, Navigation, DataStore, Media), Jetpack Compose and Material 3, " +
                     "Kotlin and kotlinx.coroutines are licensed under the Apache License 2.0. " +
                     "The YIN pitch detector follows de Cheveigne and Kawahara (2002). " +
-                    "The Aldrich typeface is copyright 2011 Matthew Desmond, licensed under the SIL Open Font License 1.1 (full text bundled in assets/licenses).",
+                    "IBM Plex Mono is copyright 2017 IBM Corp., licensed under the SIL Open Font License 1.1 (full text bundled in assets/licenses).",
             )
         }
     }

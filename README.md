@@ -5,7 +5,7 @@
 A music practice suite for Android: tuner, tone generator, drone, metronome and recorder that share
 **one audio engine** and **one session state**. Kotlin, Jetpack Compose, Material 3, min SDK 26.
 Package `com.resonance.app`. The display name lives in `res/values/strings.xml` (`app_name`).
-Typeface: Aldrich (SIL OFL 1.1), bundled in `res/font`.
+Typeface: IBM Plex Mono (SIL OFL 1.1), Light, Regular and Medium bundled in `res/font`.
 
 ## Build and run
 1. Android Studio Koala (2024.1) or newer, JDK 17.
@@ -71,7 +71,7 @@ service from the background is guarded. If a crash persists, the `Resonance` log
 * Recorder time-stretch is a basic overlap-add (pitch preserved, can sound phasey far from 100%). WSOLA is on the roadmap.
 * "Include metronome/drone" mixes the output bus into the recording; alignment with the mic is approximate.
 * The tuner cannot run with the screen off (the service type is media playback, not microphone).
-* Icons are Material Icons Rounded (not Material Symbols weight 300). Aldrich ships one weight, so Light/Medium render as Regular.
+* Icons are Material Icons Rounded (not Material Symbols weight 300).
 * Custom temperament table is absolute per pitch class; other tables are rotated to the key center.
 * Dark mode (System / Light / Dark in Settings): dark accents are automatically lightened to stay readable on the dark background.
 * Play Store icon: `store/play_store_icon_512.svg`.

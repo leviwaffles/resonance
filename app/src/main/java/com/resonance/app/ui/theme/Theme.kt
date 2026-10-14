@@ -107,14 +107,18 @@ fun rememberReduceMotion(): Boolean {
     }
 }
 
-/** Bundled typeface (Aldrich, SIL OFL). Single weight, so Light/Medium resolve to Regular. */
-val Aldrich = FontFamily(Font(R.font.aldrich_regular, FontWeight.Normal))
+/** Bundled typeface (IBM Plex Mono, SIL OFL) in the three weights the type scale uses. */
+val PlexMono = FontFamily(
+    Font(R.font.ibm_plex_mono_light, FontWeight.Light),
+    Font(R.font.ibm_plex_mono_regular, FontWeight.Normal),
+    Font(R.font.ibm_plex_mono_medium, FontWeight.Medium),
+)
 
 object ResType {
-    val hero = TextStyle(fontFamily = Aldrich, fontWeight = FontWeight.Light, fontSize = 64.sp, letterSpacing = (-1).sp)
-    val title = TextStyle(fontFamily = Aldrich, fontWeight = FontWeight.Light, fontSize = 28.sp)
-    val label = TextStyle(fontFamily = Aldrich, fontWeight = FontWeight.Medium, fontSize = 16.sp)
-    val caption = TextStyle(fontFamily = Aldrich, fontWeight = FontWeight.Normal, fontSize = 13.sp)
+    val hero = TextStyle(fontFamily = PlexMono, fontWeight = FontWeight.Light, fontSize = 64.sp, letterSpacing = (-1).sp)
+    val title = TextStyle(fontFamily = PlexMono, fontWeight = FontWeight.Light, fontSize = 28.sp)
+    val label = TextStyle(fontFamily = PlexMono, fontWeight = FontWeight.Medium, fontSize = 16.sp)
+    val caption = TextStyle(fontFamily = PlexMono, fontWeight = FontWeight.Normal, fontSize = 13.sp)
 }
 
 private val Shape8 = RoundedCornerShape(8.dp)
@@ -141,7 +145,7 @@ fun ResonanceTheme(accentIndex: Int, mode: ThemeMode = ThemeMode.SYSTEM, content
         outline = ink.copy(alpha = 0.14f), outlineVariant = ink.copy(alpha = 0.14f),
     )
     val b = Typography()
-    fun TextStyle.f() = copy(fontFamily = Aldrich)
+    fun TextStyle.f() = copy(fontFamily = PlexMono)
     val typography = Typography(
         displayLarge = b.displayLarge.f(), displayMedium = b.displayMedium.f(), displaySmall = b.displaySmall.f(),
         headlineLarge = b.headlineLarge.f(), headlineMedium = b.headlineMedium.f(), headlineSmall = b.headlineSmall.f(),
