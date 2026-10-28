@@ -1,0 +1,100 @@
+package com.resonance.app.ui
+
+import android.app.Application
+import android.graphics.Bitmap
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performClick
+import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
+import com.resonance.app.MainActivity
+import com.resonance.app.audio.TemperamentType
+import com.resonance.app.data.SettingsRepository
+import kotlinx.coroutines.runBlocking
+import org.junit.Assume.assumeTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+/**
+ * Renders every tool screen to PNGs to check that each fits without scrolling. Only runs with -Pscreenshots:
+ * `gradle testDebugUnitTest -Pscreenshots --tests "*ScreenshotTest*"`; images land in app/build/screenshots.
+ * Default size is a Galaxy S20 (411 x 891 dp); the `small_` shots use a compact 360 x 640 dp phone.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "w411dp-h891dp-xxhdpi")
+class ScreenshotTest {
+    @get:Rule val compose = createEmptyComposeRule()
+
+    private val out = File(System.getProperty("screenshotDir") ?: "build/screenshots")
+
+    private fun launch(temperament: TemperamentType = TemperamentType.EQUAL) {
+        assumeTrue(System.getProperty("screenshots") == "true")
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        runBlocking { SettingsRepository(app).update { it.copy(onboardingDone = true, temperament = temperament) } }
+        ActivityScenario.launch(MainActivity::class.java)
+        compose.waitForIdle()
+    }
+
+    private fun tab(name: String) { compose.onNodeWithContentDescription(name).performClick(); compose.waitForIdle() }
+
+    /** Draws every window (the activity plus any open menu or dialog) into one image the size of the screen. */
+    private fun shot(name: String) {
+        compose.mainClock.advanceTimeBy(1000)
+        compose.waitForIdle()
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        out.mkdirs()
+        @Suppress("UNCHECKED_CAST")
+        val views = org.robolectric.util.ReflectionHelpers.getField<java.util.ArrayList<android.view.View>>(
+            Class.forName("android.view.WindowManagerGlobal").getMethod("getInstance").invoke(null), "mViews",
+        )
+        val root = views.first()
+        val bmp = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(bmp)
+        views.forEachIndexed { i, v ->
+            val lp = v.layoutParams as? android.view.WindowManager.LayoutParams
+            canvas.save()
+            if (i > 0 && lp != null) {
+                if (lp.dimAmount > 0f && (lp.flags and android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND) != 0) canvas.drawColor(android.graphics.Color.argb((lp.dimAmount * 255).toInt(), 0, 0, 0))
+                val loc = IntArray(2).also { v.getLocationOnScreen(it) }
+                canvas.translate(maxOf(lp.x, loc[0]).toFloat(), maxOf(lp.y, loc[1]).toFloat())
+            }
+            v.draw(canvas)
+            canvas.restore()
+        }
+        File(out, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    private fun allTools(prefix: String) {
+        launch()
+        shot("${prefix}metronome")
+        tab("Tune"); shot("${prefix}tune")
+        tab("Tools"); shot("${prefix}tools_notes")
+        tab("Intervals"); shot("${prefix}tools_intervals")
+        tab("Tuning"); shot("${prefix}tools_temperament")
+        tab("Recordings"); shot("${prefix}recordings")
+    }
+
+    @Test fun phone() = allTools("")
+
+    @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    @Test fun smallPhone() = allTools("small_")
+
+    @Test fun temperamentMenuOpen() {
+        launch(TemperamentType.JUST_MAJOR)
+        tab("Tune")
+        compose.onNodeWithContentDescription("Temperament: Just major").performClick()
+        shot("tune_temperament_menu")
+    }
+
+    @Test fun customTemperament() {
+        launch(TemperamentType.CUSTOM)
+        tab("Tools"); tab("Tuning")
+        shot("tools_temperament_custom")
+    }
+}

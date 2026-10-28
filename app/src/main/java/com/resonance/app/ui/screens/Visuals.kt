@@ -10,6 +10,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -36,6 +38,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.resonance.app.audio.AccentState
 import com.resonance.app.audio.GraphPoint
 import com.resonance.app.ui.theme.InkHairline
@@ -132,21 +135,26 @@ fun PitchGraph(
 
 /** Row of beat dots. The current beat fades to the accent in ~80 ms. */
 @Composable
-fun BeatDots(accents: List<AccentState>, current: Int, running: Boolean, modifier: Modifier = Modifier) {
+fun BeatDots(accents: List<AccentState>, current: Int, running: Boolean, modifier: Modifier = Modifier, onTap: ((Int) -> Unit)? = null) {
     val accent = LocalAccent.current
     val ink = com.resonance.app.ui.theme.Ink
     val hair = InkHairline
     val paper = Paper
     val reduce = rememberReduceMotion()
-    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (onTap != null) 0.dp else 10.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
         accents.forEachIndexed { i, a ->
             val on = running && i == current
             val fill by animateColorAsState(if (on) accent else Paper, if (reduce) snap() else tween(80), label = "dot")
             val d = when (a) { AccentState.ACCENT -> 22.dp; AccentState.NORMAL -> 18.dp; AccentState.SOFT -> 13.dp; AccentState.MUTED -> 9.dp }
-            Box(
-                Modifier.size(d).background(fill, CircleShape).border(1.5.dp, if (a == AccentState.MUTED && !on) InkHairline else accent, CircleShape)
-                    .semantics { contentDescription = "Beat ${i + 1}, ${a.name.lowercase()}" },
-            )
+            val dot = Modifier.size(d).background(fill, CircleShape).border(1.5.dp, if (a == AccentState.MUTED && !on) InkHairline else accent, CircleShape)
+            val label = "Beat ${i + 1}, ${a.name.lowercase()}"
+            if (onTap == null) Box(dot.semantics { contentDescription = label })
+            else Box(
+                // Tap target wider than the dot; twelve of them still fit across a phone.
+                Modifier.size(width = 30.dp, height = 44.dp).clickable(role = Role.Button) { onTap(i) }
+                    .semantics { contentDescription = "$label. Tap to change." },
+                contentAlignment = Alignment.Center,
+            ) { Box(dot) }
         }
     }
 }
@@ -169,7 +177,7 @@ fun MetronomeDial(bpm: Int, onBpm: (Int) -> Unit, modifier: Modifier = Modifier,
         current((20 + a / 270.0 * 280.0).roundToInt())
     }
     Box(
-        modifier.size(248.dp).semantics { contentDescription = "Tempo $bpm beats per minute, $marking" }
+        modifier.aspectRatio(1f).semantics { contentDescription = "Tempo $bpm beats per minute, $marking" }
             .pointerInput(Unit) { detectTapGestures { fromPoint(it, Size(size.width.toFloat(), size.height.toFloat())) } }
             .pointerInput(Unit) {
                 detectDragGestures(
@@ -192,9 +200,13 @@ fun MetronomeDial(bpm: Int, onBpm: (Int) -> Unit, modifier: Modifier = Modifier,
             drawCircle(paper, 13.dp.toPx(), c)
             drawCircle(accent, 13.dp.toPx(), c, style = Stroke(3.dp.toPx()))
         }
-        androidx.compose.foundation.layout.Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            com.resonance.app.ui.theme.HeroText(bpm.toString())
-            Text(marking, style = ResType.caption, color = com.resonance.app.ui.theme.InkSecondary)
+        // The number scales with the dial so it never runs into the ring on a small screen.
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            val size = minOf(64f, minOf(maxWidth, maxHeight).value * 0.22f).sp
+            androidx.compose.foundation.layout.Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(bpm.toString(), style = ResType.hero.copy(fontSize = size), color = accent, maxLines = 1, softWrap = false)
+                Text(marking, style = ResType.caption, color = com.resonance.app.ui.theme.InkSecondary)
+            }
         }
     }
 }

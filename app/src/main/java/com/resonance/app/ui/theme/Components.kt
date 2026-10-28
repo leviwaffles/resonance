@@ -43,6 +43,19 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.style.TextOverflow
 
 private val Shape8 = RoundedCornerShape(8.dp)
 
@@ -136,14 +149,15 @@ fun IconAction(icon: ImageVector, description: String, onClick: () -> Unit, modi
     ) { Icon(icon, null, Modifier.size(if (filled) 28.dp else 24.dp), tint = if (filled) LocalOnAccent.current else accent) }
 }
 
-/** − value + control used for BPM, reference pitch, octave, etc. */
+/** − value + control used for BPM, reference pitch, octave, etc. [onValueClick] makes the value itself tappable. */
 @Composable
-fun Stepper(valueText: String, onMinus: () -> Unit, onPlus: () -> Unit, description: String, modifier: Modifier = Modifier) {
+fun Stepper(valueText: String, onMinus: () -> Unit, onPlus: () -> Unit, description: String, modifier: Modifier = Modifier, onValueClick: (() -> Unit)? = null) {
     Row(modifier.semantics { contentDescription = description }, verticalAlignment = Alignment.CenterVertically) {
         IconAction(Icons.Rounded.Remove, "Decrease $description", onMinus)
         Text(
             valueText, style = ResType.label, maxLines = 1, softWrap = false, textAlign = TextAlign.Center,
-            modifier = Modifier.widthIn(min = 72.dp).padding(horizontal = 6.dp),
+            modifier = Modifier.widthIn(min = 72.dp).let { if (onValueClick != null) it.heightIn(min = 48.dp).clip(Shape8).clickable(role = Role.Button, onClick = onValueClick).padding(vertical = 12.dp) else it }
+                .padding(horizontal = 6.dp),
         )
         IconAction(Icons.Rounded.Add, "Increase $description", onPlus)
     }
@@ -188,5 +202,102 @@ fun FlowChoices(items: List<String>, selected: Int, onSelect: (Int) -> Unit) {
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         items.forEachIndexed { i, label -> Choice(label, i == selected, { onSelect(i) }) }
+    }
+}
+
+/**
+ * Screen for a tool: fills the space above the bottom bar and never scrolls, so every control is in view.
+ * Give the one stretchy element (dial, wheel, meter) `Modifier.weight(1f)`; it shrinks on short screens.
+ */
+@Composable
+fun ToolColumn(
+    title: String,
+    modifier: Modifier = Modifier,
+    actions: @Composable RowScope.() -> Unit = {},
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(
+        modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(title, style = ResType.title, color = LocalAccent.current, maxLines = 1, softWrap = false, modifier = Modifier.weight(1f))
+            actions()
+        }
+        content()
+    }
+}
+
+/** One entry of a [Dropdown] menu that runs an action instead of selecting a value ("Manage…", "Edit voices…"). */
+data class MenuAction(val label: String, val onClick: () -> Unit)
+
+/**
+ * Compact labelled dropdown: a small caption over the current value, opening a menu of [options].
+ * [actions] are listed after a divider. Selecting never wraps or resizes the field.
+ */
+@Composable
+fun Dropdown(
+    label: String,
+    value: String,
+    options: List<String>,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    actions: List<MenuAction> = emptyList(),
+    enabled: Boolean = true,
+) {
+    val accent = LocalAccent.current
+    var open by remember { mutableStateOf(false) }
+    Box(modifier) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).alpha(if (enabled) 1f else 0.4f).clip(Shape8)
+                .background(chipTint(), Shape8).border(1.dp, accent.copy(alpha = 0.28f), Shape8)
+                // A menu with a single action (and no values) just runs it.
+                .clickable(enabled = enabled, role = Role.DropdownList) { if (options.isEmpty() && actions.size == 1) actions[0].onClick() else open = true }
+                .semantics { contentDescription = "$label: $value" }
+                .padding(start = 10.dp, end = 2.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(label, style = ResType.caption.copy(fontSize = 11.sp), color = InkSecondary, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                Text(value, style = ResType.label.copy(fontSize = 15.sp), color = Ink, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+            }
+            Icon(Icons.Rounded.ArrowDropDown, null, tint = accent)
+        }
+        DropdownMenu(open, { open = false }) {
+            options.forEachIndexed { i, o ->
+                DropdownMenuItem(
+                    text = { Text(o, style = ResType.label, color = if (i == selected) accent else Ink, maxLines = 1) },
+                    onClick = { open = false; onSelect(i) },
+                    trailingIcon = if (i == selected) ({ Icon(Icons.Rounded.Check, null, tint = accent) }) else null,
+                )
+            }
+            if (actions.isNotEmpty()) {
+                if (options.isNotEmpty()) HorizontalDivider()
+                actions.forEach { a ->
+                    DropdownMenuItem(text = { Text(a.label, style = ResType.label, color = accent, maxLines = 1) }, onClick = { open = false; a.onClick() })
+                }
+            }
+        }
+    }
+}
+
+/** Switch with a short label, sized for a row of other controls. */
+@Composable
+fun CompactSwitch(label: String, checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+    val accent = LocalAccent.current
+    Row(
+        modifier.heightIn(min = 48.dp).clip(Shape8).clickable(role = Role.Switch) { onChange(!checked) }
+            .semantics { contentDescription = label }.padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(label, style = ResType.label, maxLines = 1, softWrap = false)
+        Switch(
+            checked = checked, onCheckedChange = null,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = LocalOnAccent.current, checkedTrackColor = accent,
+                uncheckedThumbColor = InkSecondary, uncheckedTrackColor = Paper, uncheckedBorderColor = InkSecondary,
+            ),
+        )
     }
 }

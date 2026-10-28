@@ -14,8 +14,8 @@ android {
         applicationId = "com.resonance.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = 3
+        versionName = "1.2.0"
     }
 
     // Signing: every app's key lives in ~/.android/keys/ on this PC; Resonance.properties there names
@@ -49,7 +49,18 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true }
-    testOptions { unitTests.isReturnDefaultValues = true }
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+        unitTests.isIncludeAndroidResources = true
+        // Screenshot tests only run with -Pscreenshots (see ScreenshotTest).
+        unitTests.all {
+            if (project.hasProperty("screenshots")) {
+                it.systemProperty("screenshots", "true")
+                it.setForkEvery(1) // the DataStore singleton must not outlive one test's app
+                it.systemProperty("screenshotDir", layout.buildDirectory.dir("screenshots").get().asFile.path)
+            }
+        }
+    }
 }
 
 dependencies {
@@ -70,4 +81,9 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
 
     testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
+    testImplementation(platform(libs.compose.bom))
+    testImplementation(libs.compose.ui.test.junit4)
+    debugImplementation(libs.compose.ui.test.manifest)
 }

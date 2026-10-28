@@ -5,15 +5,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -28,17 +25,21 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.resonance.app.MainViewModel
+import com.resonance.app.PracticeSession
 import com.resonance.app.audio.PitchMath
+import com.resonance.app.audio.TemperamentType
+import com.resonance.app.data.Settings
 import com.resonance.app.data.TunerView
 import com.resonance.app.ui.theme.AccentButton
 import com.resonance.app.ui.theme.Caption
-import com.resonance.app.ui.theme.Choice
+import com.resonance.app.ui.theme.Dropdown
 import com.resonance.app.ui.theme.InkSecondary
 import com.resonance.app.ui.theme.LocalAccent
-import com.resonance.app.ui.theme.ResCard
+import com.resonance.app.ui.theme.MenuAction
 import com.resonance.app.ui.theme.ResType
-import com.resonance.app.ui.theme.ScreenColumn
-import com.resonance.app.ui.theme.Stepper
+import com.resonance.app.ui.theme.ToolColumn
+
+private val A4_PRESETS = listOf(415, 440, 442, 443)
 
 @Composable
 fun TunerScreen(vm: MainViewModel) {
@@ -68,16 +69,21 @@ fun TunerScreen(vm: MainViewModel) {
     var a4Dialog by remember { mutableStateOf(false) }
     val r = reading
 
-    ScreenColumn(title = "Tune") {
-        // headphone hint (dismissible)
+    ToolColumn(title = "Tune", actions = {
+        Dropdown(
+            "View", if (settings.tunerView == TunerView.METER) "Meter" else "History", listOf("Meter", "History"), settings.tunerView.ordinal,
+            { i -> session.updateSettings { it.copy(tunerView = TunerView.values()[i]) } }, Modifier.fillMaxWidth(0.36f),
+        )
+    }) {
         if ((metroOn || droneOn) && on && !settings.headphoneHintDismissed && !headphonesConnected(ctx)) {
-            ResCard {
-                Caption("Metronome or drone through the speaker can confuse the tuner. Headphones work best.")
-                AccentButton("Dismiss", { session.updateSettings { it.copy(headphoneHintDismissed = true) } }, filled = false)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Caption("Speaker sound can confuse the tuner. Headphones work best.", Modifier.weight(1f))
+                TextButton({ session.updateSettings { it.copy(headphoneHintDismissed = true) } }) { Text("Dismiss", color = LocalAccent.current) }
             }
         }
-        ResCard {
-            val noteText = if (r != null) writtenFull(r.targetMidi, settings.transpose) else "\u2013"
+        // Reading area: takes the height that is left.
+        Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally) {
+            val noteText = if (r != null) writtenFull(r.targetMidi, settings.transpose) else "–"
             Column(
                 Modifier.fillMaxWidth().clickable { session.toggleLock() }
                     .semantics { contentDescription = "Detected note $noteText. Tap to ${if (lock != null) "unlock" else "lock"} the target note." },
@@ -85,71 +91,89 @@ fun TunerScreen(vm: MainViewModel) {
             ) {
                 com.resonance.app.ui.theme.HeroText(noteText)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Icon(if (lock != null) Icons.Rounded.Lock else Icons.Rounded.LockOpen, null, tint = if (lock != null) LocalAccent.current else InkSecondary)
-                    Caption(if (lock != null) "Locked to ${writtenFull(lock!!, settings.transpose)} \u00B7 tap to unlock" else "Tap the note to lock it")
+                    val l = lock
+                    Icon(if (l != null) Icons.Rounded.Lock else Icons.Rounded.LockOpen, null, tint = if (l != null) LocalAccent.current else InkSecondary)
+                    Caption(if (l != null) "Locked to ${writtenFull(l, settings.transpose)} · tap to unlock" else "Tap the note to lock it")
                 }
             }
-            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    when {
-                        !granted -> "Microphone off"
-                        micError -> "Microphone unavailable"
-                        r != null -> PitchMath.centsLabel(r.cents, settings.inTuneWindow)
-                        on -> "Listening\u2026"
-                        else -> "Starting\u2026"
-                    }, style = ResType.label, textAlign = TextAlign.Center,
-                )
-                Caption(if (r != null) "%.1f Hz \u00B7 %+.1f\u00A2".format(r.freq, r.cents) else "A4 = ${"%.0f".format(settings.a4)} Hz")
-            }
+            Text(
+                when {
+                    !granted -> "Microphone off"
+                    micError -> "Microphone unavailable"
+                    r != null -> PitchMath.centsLabel(r.cents, settings.inTuneWindow)
+                    on -> "Listening…"
+                    else -> "Starting…"
+                }, style = ResType.label, textAlign = TextAlign.Center,
+            )
+            Caption(if (r != null) "%.1f Hz · %+.1f¢".format(r.freq, r.cents) else "A4 = ${"%.0f".format(settings.a4)} Hz")
             if (settings.tunerView == TunerView.METER) {
                 TunerMeter(r?.cents, settings.inTuneWindow, description = if (r != null) PitchMath.centsLabel(r.cents, settings.inTuneWindow) else "Tuner idle")
             } else {
                 val end = history.lastOrNull()?.timeMs ?: 0L
                 PitchGraph(history, end - 8000, end, description = "Pitch history, last 8 seconds")
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                Choice("Meter", settings.tunerView == TunerView.METER, { session.updateSettings { it.copy(tunerView = TunerView.METER) } }, Modifier.weight(1f), compact = true)
-                Choice("History", settings.tunerView == TunerView.HISTORY, { session.updateSettings { it.copy(tunerView = TunerView.HISTORY) } }, Modifier.weight(1f), compact = true)
-            }
-            if (!granted) {
-                Caption("The tuner needs the microphone. Audio stays on your device.")
-                AccentButton("Allow microphone", { permission.launch(android.Manifest.permission.RECORD_AUDIO) }, Modifier.fillMaxWidth())
-            }
-            AccentButton("Set drone to this note", { session.droneFollowTuner() }, Modifier.fillMaxWidth(), filled = false, enabled = r != null || lock != null)
         }
-
-        ResCard {
-            Label2("Reference pitch")
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                Stepper("${"%.0f".format(settings.a4)} Hz", { session.setA4(settings.a4 - 1) }, { session.setA4(settings.a4 + 1) }, "reference pitch A4")
-                AccentButton("Enter", { a4Dialog = true }, filled = false)
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                listOf(415, 440, 442, 443).forEach { hz ->
-                    Choice("$hz", settings.a4.toInt() == hz && settings.a4 == hz.toDouble(), { session.setA4(hz.toDouble()) }, Modifier.weight(1f), compact = true)
-                }
-            }
-        }
-
-        ResCard {
-            Label2("Transposition")
-            val base = settings.transpose.mod(12)
-            val octave = (settings.transpose - base) / 12
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                TRANSPOSE_PRESETS.forEach { (label, semis) ->
-                    Choice(label, base == semis, { session.setTranspose(semis + 12 * octave) }, Modifier.weight(1f), compact = true)
-                }
-            }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                Caption("Octave shift")
-                Stepper(if (octave > 0) "+$octave" else "$octave", { session.setTranspose(settings.transpose - 12) }, { session.setTranspose(settings.transpose + 12) }, "octave shift")
-            }
-            Caption("Notes are shown as written for your instrument. Tuning itself stays at concert pitch.")
-        }
+        TuningDropdowns(session, settings, onOtherA4 = { a4Dialog = true })
+        if (!granted) AccentButton("Allow microphone", { permission.launch(android.Manifest.permission.RECORD_AUDIO) }, Modifier.fillMaxWidth())
+        AccentButton("Set drone to this note", { session.droneFollowTuner() }, Modifier.fillMaxWidth(), filled = false, enabled = r != null || lock != null)
     }
 
-    if (a4Dialog) NumberDialog("Reference A4 (400\u2013480 Hz)", "%.0f".format(settings.a4), { a4Dialog = false }) { session.setA4(it); a4Dialog = false }
+    if (a4Dialog) NumberDialog("Reference A4 (400–480 Hz)", "%.0f".format(settings.a4), { a4Dialog = false }) { session.setA4(it); a4Dialog = false }
+}
+
+/** Reference pitch, temperament, key and transposition, as two rows of dropdowns. */
+@Composable
+private fun TuningDropdowns(session: PracticeSession, settings: Settings, onOtherA4: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        TemperamentDropdown(session, settings, Modifier.weight(1.4f))
+        KeyDropdown(session, settings, Modifier.weight(1f))
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        val preset = A4_PRESETS.indexOfFirst { settings.a4 == it.toDouble() }
+        Dropdown(
+            "Reference A4", "${"%.0f".format(settings.a4)} Hz", A4_PRESETS.map { "$it Hz" }, preset,
+            { session.setA4(A4_PRESETS[it].toDouble()) }, Modifier.weight(1f),
+            actions = listOf(
+                MenuAction("1 Hz higher") { session.setA4(settings.a4 + 1) },
+                MenuAction("1 Hz lower") { session.setA4(settings.a4 - 1) },
+                MenuAction("Other…", onOtherA4),
+            ),
+        )
+        TransposeDropdown(session, settings, Modifier.weight(1f))
+    }
 }
 
 @Composable
-private fun Label2(text: String) = Text(text, style = ResType.label)
+fun TemperamentDropdown(session: PracticeSession, settings: Settings, modifier: Modifier = Modifier) {
+    Dropdown(
+        "Temperament", settings.temperament.short, TemperamentType.values().map { it.label }, settings.temperament.ordinal,
+        { session.setTemperament(TemperamentType.values()[it]) }, modifier,
+    )
+}
+
+/** Key center (concert pitch). Equal temperament sounds the same in every key, so the field is dimmed there. */
+@Composable
+fun KeyDropdown(session: PracticeSession, settings: Settings, modifier: Modifier = Modifier) {
+    Dropdown(
+        "Key", pretty(PitchMath.NOTE_NAMES[settings.key]), PitchMath.NOTE_NAMES.map { pretty(it) }, settings.key,
+        { session.setKey(it) }, modifier, enabled = settings.temperament != TemperamentType.EQUAL,
+    )
+}
+
+/** Instrument transposition preset, plus octave shifts. */
+@Composable
+fun TransposeDropdown(session: PracticeSession, settings: Settings, modifier: Modifier = Modifier) {
+    val base = settings.transpose.mod(12)
+    val octave = (settings.transpose - base) / 12
+    val preset = TRANSPOSE_PRESETS.indexOfFirst { it.second == base }
+    val name = if (preset >= 0) TRANSPOSE_PRESETS[preset].first else "+$base"
+    val value = name + when { octave > 0 -> " +$octave oct"; octave < 0 -> " $octave oct"; else -> "" }
+    Dropdown(
+        "Instrument in", value, TRANSPOSE_PRESETS.map { if (it.second == 0) "C (concert)" else it.first }, preset,
+        { session.setTranspose(TRANSPOSE_PRESETS[it].second + 12 * octave) }, modifier,
+        actions = listOf(
+            MenuAction("Octave up") { session.setTranspose(settings.transpose + 12) },
+            MenuAction("Octave down") { session.setTranspose(settings.transpose - 12) },
+        ),
+    )
+}

@@ -80,8 +80,9 @@ fun CircleOfFifths(
 
     fun name(pc: Int) = pretty(PitchMath.NOTE_NAMES[((pc + labelOffset) % 12 + 12) % 12])
 
-    BoxWithConstraints(modifier.fillMaxWidth().aspectRatio(1f)) {
-        val side = maxWidth
+    // Square; the caller decides how big (fill the width, or shrink to the height that is left).
+    BoxWithConstraints(modifier.aspectRatio(1f)) {
+        val side = minOf(maxWidth, maxHeight)
         val radius = side / 2 - node / 2 - 2.dp
         val selIdx = selectedPc?.let { order.indexOf(((it % 12) + 12) % 12) }
         val fifths = order === FIFTHS

@@ -5,7 +5,7 @@ import kotlin.math.exp
 import kotlin.math.sin
 
 enum class Waveform(val label: String) {
-    SINE("Sine"), TRIANGLE("Soft triangle"), ORGAN("Organ"), STRING("String");
+    SINE("Sine"), TRIANGLE("Triangle"), ORGAN("Organ"), STRING("String");
 }
 
 /** Stateless oscillator and click-sample generators. */
