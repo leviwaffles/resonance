@@ -18,14 +18,15 @@ android {
         versionName = "1.1.0"
     }
 
-    // Release signing details live in keystore.properties, which is kept out of version control.
+    // Signing: every app's key lives in ~/.android/keys/ on this PC; Resonance.properties there names
+    // this app's keystore and passwords. Debug and release both use it, so they install over each other.
     val keystoreProps = Properties().apply {
-        val f = rootProject.file("keystore.properties")
+        val f = File(System.getProperty("user.home"), ".android/keys/Resonance.properties")
         if (f.exists()) f.inputStream().use { load(it) }
     }
     signingConfigs {
         if (keystoreProps.containsKey("storeFile")) create("release") {
-            storeFile = rootProject.file(keystoreProps.getProperty("storeFile"))
+            storeFile = File(keystoreProps.getProperty("storeFile"))
             storePassword = keystoreProps.getProperty("storePassword")
             keyAlias = keystoreProps.getProperty("keyAlias")
             keyPassword = keystoreProps.getProperty("keyPassword")
@@ -33,6 +34,9 @@ android {
     }
 
     buildTypes {
+        debug {
+            signingConfigs.findByName("release")?.let { signingConfig = it }
+        }
         release {
             signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = false
