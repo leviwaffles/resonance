@@ -45,6 +45,12 @@ import com.resonance.app.ui.theme.ResCard
 import com.resonance.app.ui.theme.ResType
 import com.resonance.app.ui.theme.ScreenColumn
 import com.resonance.app.ui.theme.ToolColumn
+import com.resonance.app.ui.theme.ControlDeck
+import com.resonance.app.ui.theme.DeckDivider
+import com.resonance.app.ui.theme.DeckRow
+import com.resonance.app.ui.theme.DeckVDivider
+import com.resonance.app.ui.theme.InkSecondary
+import androidx.compose.foundation.layout.padding
 import com.resonance.app.ui.theme.CompactSwitch
 import com.resonance.app.ui.theme.Dropdown
 import androidx.compose.foundation.lazy.LazyColumn
@@ -81,8 +87,8 @@ fun RecordingsScreen(vm: MainViewModel, nav: NavController) {
     ToolColumn(title = "Recordings") {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                com.resonance.app.ui.theme.HeroText(if (recording) fmt(elapsed) else "0:00")
-                Caption(if (recording) "Recording…" else "Ready")
+                Text(if (recording) fmt(elapsed) else "0:00", style = ResType.hero, color = if (recording) com.resonance.app.ui.theme.LocalAccent.current else com.resonance.app.ui.theme.Ink, maxLines = 1, softWrap = false)
+                Text(if (recording) "RECORDING" else "READY", style = ResType.fieldLabel, color = InkSecondary)
             }
             AccentButton(
                 if (recording) "Stop" else "Record",
@@ -94,23 +100,32 @@ fun RecordingsScreen(vm: MainViewModel, nav: NavController) {
                 icon = if (recording) Icons.Rounded.Stop else Icons.Rounded.Mic,
             )
         }
-        CompactSwitch("Include metronome and drone", include, { include = it })
-        // Metronome controls, so you can set the click without leaving the record screen
-        BeatDots(cfg.accents, beat.beat, metroOn)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            com.resonance.app.ui.theme.Stepper("${cfg.bpm}", { session.setBpm(cfg.bpm - 1) }, { session.setBpm(cfg.bpm + 1) }, "tempo", onValueClick = { bpmDialog = true })
-            AccentButton("Tap", { session.tapTempo() }, Modifier.weight(1f), filled = false)
-            IconAction(if (metroOn) Icons.Rounded.Stop else Icons.Rounded.PlayArrow, if (metroOn) "Stop metronome" else "Start metronome", { session.setMetronomeRunning(!metroOn) }, filled = true)
+        ControlDeck {
+            CompactSwitch("Include click & drone", include, { include = it }, Modifier.fillMaxWidth().padding(horizontal = 8.dp))
+            DeckDivider()
+            // Metronome controls, so you can set the click without leaving the record screen
+            Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("METRONOME", style = ResType.fieldLabel, color = InkSecondary, modifier = Modifier.weight(1f))
+                BeatDots(cfg.accents, beat.beat, metroOn, Modifier.weight(2f))
+            }
+            Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                com.resonance.app.ui.theme.Stepper("${cfg.bpm}", { session.setBpm(cfg.bpm - 1) }, { session.setBpm(cfg.bpm + 1) }, "tempo", onValueClick = { bpmDialog = true })
+                AccentButton("Tap", { session.tapTempo() }, Modifier.weight(1f), filled = false)
+                IconAction(if (metroOn) Icons.Rounded.Stop else Icons.Rounded.PlayArrow, if (metroOn) "Stop metronome" else "Start metronome", { session.setMetronomeRunning(!metroOn) }, filled = true)
+            }
+            DeckDivider()
+            DeckRow {
+                Dropdown("Beats", "${cfg.beats}", (1..12).map { "$it" }, cfg.beats - 1, { session.setBeats(it + 1) }, Modifier.weight(1f))
+                DeckVDivider()
+                Dropdown("Note", "/${cfg.denominator}", listOf(2, 4, 8, 16).map { "/$it" }, listOf(2, 4, 8, 16).indexOf(cfg.denominator),
+                    { session.setDenominator(listOf(2, 4, 8, 16)[it]) }, Modifier.weight(1f))
+                DeckVDivider()
+                val counts = listOf("Off" to 0, "1 bar" to 1, "2 bars" to 2)
+                Dropdown("Count-in", counts.first { it.second == cfg.countInBars }.first, counts.map { it.first }, counts.indexOfFirst { it.second == cfg.countInBars },
+                    { i -> session.updateMetronome { it.copy(countInBars = counts[i].second) } }, Modifier.weight(1f))
+            }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Dropdown("Beats", "${cfg.beats}", (1..12).map { "$it" }, cfg.beats - 1, { session.setBeats(it + 1) }, Modifier.weight(1f))
-            Dropdown("Note", "/${cfg.denominator}", listOf(2, 4, 8, 16).map { "/$it" }, listOf(2, 4, 8, 16).indexOf(cfg.denominator),
-                { session.setDenominator(listOf(2, 4, 8, 16)[it]) }, Modifier.weight(1f))
-            val counts = listOf("Off" to 0, "1 bar" to 1, "2 bars" to 2)
-            Dropdown("Count-in", counts.first { it.second == cfg.countInBars }.first, counts.map { it.first }, counts.indexOfFirst { it.second == cfg.countInBars },
-                { i -> session.updateMetronome { it.copy(countInBars = counts[i].second) } }, Modifier.weight(1f))
-        }
-        Text("Takes", style = ResType.label)
+        Text("TAKES", style = ResType.fieldLabel, color = InkSecondary)
         // The list of takes scrolls on its own; the recorder above always stays in view.
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (list.isEmpty()) item { Caption("No recordings yet. Record a take and review your intonation afterwards.") }

@@ -35,5 +35,6 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         vm.session.refreshMic()
+        com.resonance.app.data.LauncherAccent.refresh(this)
     }
 }

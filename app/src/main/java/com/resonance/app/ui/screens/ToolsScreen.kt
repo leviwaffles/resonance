@@ -59,7 +59,15 @@ import com.resonance.app.ui.theme.MenuAction
 import com.resonance.app.ui.theme.ResType
 import com.resonance.app.ui.theme.Stepper
 import com.resonance.app.ui.theme.ToolColumn
-import com.resonance.app.ui.theme.chipTint
+import com.resonance.app.ui.theme.ControlDeck
+import com.resonance.app.ui.theme.DeckDivider
+import com.resonance.app.ui.theme.DeckRow
+import com.resonance.app.ui.theme.DeckVDivider
+import com.resonance.app.ui.theme.Segmented
+import com.resonance.app.ui.theme.InkSecondary
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.unit.sp
 import kotlin.math.abs
 
 private val INTERVAL_NAMES = listOf(
@@ -75,13 +83,19 @@ private val MODES = listOf("Notes", "Intervals", "Tuning")
 fun ToolsScreen(vm: MainViewModel, initialTab: Int) {
     var tab by remember(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, 2)) }
     ToolColumn(title = "Tools") {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            MODES.forEachIndexed { i, m -> Choice(m, tab == i, { tab = i }, Modifier.weight(1f), compact = true) }
-        }
-        when (tab) {
-            0 -> NotesTool(vm.session)
-            1 -> IntervalsTool(vm.session)
-            else -> TemperamentTool(vm.session)
+        Segmented(MODES, tab, { tab = it })
+        val reduce = com.resonance.app.ui.theme.rememberReduceMotion()
+        androidx.compose.animation.Crossfade(
+            tab, Modifier.weight(1f).fillMaxWidth(),
+            animationSpec = if (reduce) androidx.compose.animation.core.snap() else androidx.compose.animation.core.tween(180), label = "mode",
+        ) { t ->
+            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                when (t) {
+                    0 -> NotesTool(vm.session)
+                    1 -> IntervalsTool(vm.session)
+                    else -> TemperamentTool(vm.session)
+                }
+            }
         }
     }
 }
@@ -128,28 +142,35 @@ private fun androidx.compose.foundation.layout.ColumnScope.NotesTool(session: Pr
             else -> AccentButton("Play Hz…", { freqDialog = true }, filled = false)
         }
     }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        TemperamentDropdown(session, settings, Modifier.weight(1.4f))
-        KeyDropdown(session, settings, Modifier.weight(1f))
-    }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Dropdown(
-            "Chord", drone.quality.label, DroneQuality.values().map { it.label }, drone.quality.ordinal,
-            { session.setDroneQuality(DroneQuality.values()[it]) }, Modifier.weight(1.2f),
-            actions = listOf(MenuAction("Edit voices…") { voicesDialog = true }),
-        )
-        Dropdown("Octave", "${drone.rootOctave}", OCTAVES.map { "$it" }, OCTAVES.indexOf(drone.rootOctave), { session.setRootOctave(OCTAVES[it]) }, Modifier.weight(1f))
-        Dropdown("Sound", tone.wave.label, Waveform.values().map { it.label }, tone.wave.ordinal,
-            { session.updateTone { t -> t.copy(wave = Waveform.values()[it]) } }, Modifier.weight(1.2f))
-    }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Column(Modifier.weight(1f)) {
-            Caption("Fine tune %+d¢".format(tone.fineCents))
-            AccentSlider(tone.fineCents / 50f, { v -> session.updateTone { it.copy(fineCents = (v * 50).toInt()) } }, -1f..1f, "Fine tune in cents")
+    ControlDeck {
+        DeckRow {
+            TemperamentDropdown(session, settings, Modifier.weight(1.4f))
+            DeckVDivider()
+            KeyDropdown(session, settings, Modifier.weight(1f))
         }
-        Column(Modifier.weight(1f)) {
-            Caption("Volume")
-            AccentSlider(vol, { vol = it; session.engine.noteVolume = it }, description = "Notes volume")
+        DeckDivider()
+        DeckRow {
+            Dropdown(
+                "Chord", drone.quality.label, DroneQuality.values().map { it.label }, drone.quality.ordinal,
+                { session.setDroneQuality(DroneQuality.values()[it]) }, Modifier.weight(1.2f),
+                actions = listOf(MenuAction("Edit voices…") { voicesDialog = true }),
+            )
+            DeckVDivider()
+            Dropdown("Octave", "${drone.rootOctave}", OCTAVES.map { "$it" }, OCTAVES.indexOf(drone.rootOctave), { session.setRootOctave(OCTAVES[it]) }, Modifier.weight(1f))
+            DeckVDivider()
+            Dropdown("Sound", tone.wave.label, Waveform.values().map { it.label }, tone.wave.ordinal,
+                { session.updateTone { t -> t.copy(wave = Waveform.values()[it]) } }, Modifier.weight(1.2f))
+        }
+        DeckDivider()
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text("FINE TUNE %+d¢".format(tone.fineCents), style = ResType.fieldLabel, color = InkSecondary)
+                AccentSlider(tone.fineCents / 50f, { v -> session.updateTone { it.copy(fineCents = (v * 50).toInt()) } }, -1f..1f, "Fine tune in cents")
+            }
+            Column(Modifier.weight(1f)) {
+                Text("VOLUME", style = ResType.fieldLabel, color = InkSecondary)
+                AccentSlider(vol, { vol = it; session.engine.noteVolume = it }, description = "Notes volume")
+            }
         }
     }
     if (freqDialog) NumberDialog("Frequency (Hz)", "440.0", { freqDialog = false }) { session.playFrequency(it); freqDialog = false }
@@ -203,15 +224,20 @@ private fun androidx.compose.foundation.layout.ColumnScope.IntervalsTool(session
         "${INTERVAL_NAMES[semis]} above ${pretty(PitchMath.NOTE_NAMES[basePc])}$baseOct: %.1f¢ (equal %d¢)".format(cents, semis * 100),
         Modifier.fillMaxWidth(), align = TextAlign.Center,
     )
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Dropdown("Interval", INTERVAL_NAMES[semis], INTERVAL_NAMES, semis, { semis = it }, Modifier.weight(1.4f))
-        Dropdown("Play as", if (harmonic) "Harmonic" else "Melodic", listOf("Melodic (one by one)", "Harmonic (together)"), if (harmonic) 1 else 0, { harmonic = it == 1 }, Modifier.weight(1f))
+    ControlDeck {
+        DeckRow {
+            Dropdown("Interval", INTERVAL_NAMES[semis], INTERVAL_NAMES, semis, { semis = it }, Modifier.weight(1.4f))
+            DeckVDivider()
+            Dropdown("Play as", if (harmonic) "Harmonic" else "Melodic", listOf("Melodic (one by one)", "Harmonic (together)"), if (harmonic) 1 else 0, { harmonic = it == 1 }, Modifier.weight(1f))
+        }
+        DeckDivider()
+        DeckRow {
+            Dropdown("Octave", "$baseOct", OCTAVES.map { "$it" }, OCTAVES.indexOf(baseOct), { baseOct = OCTAVES[it] }, Modifier.weight(0.8f))
+            DeckVDivider()
+            TemperamentDropdown(session, settings, Modifier.weight(1.4f))
+        }
     }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Dropdown("Octave", "$baseOct", OCTAVES.map { "$it" }, OCTAVES.indexOf(baseOct), { baseOct = OCTAVES[it] }, Modifier.weight(0.8f))
-        TemperamentDropdown(session, settings, Modifier.weight(1.3f))
-        AccentButton("Play", { session.playInterval(PitchMath.midiOf(basePc, baseOct), semis, harmonic) }, Modifier.weight(1f), icon = Icons.Rounded.PlayArrow)
-    }
+    AccentButton("Play", { session.playInterval(PitchMath.midiOf(basePc, baseOct), semis, harmonic) }, Modifier.fillMaxWidth(), icon = Icons.Rounded.PlayArrow)
 }
 
 @Composable
@@ -222,17 +248,19 @@ private fun androidx.compose.foundation.layout.ColumnScope.TemperamentTool(sessi
     var byFifths by remember { mutableStateOf(false) }
     var editing by remember { mutableIntStateOf(0) }
 
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        TemperamentDropdown(session, settings, Modifier.weight(1.4f))
-        KeyDropdown(session, settings, Modifier.weight(1f))
+    ControlDeck {
+        DeckRow {
+            TemperamentDropdown(session, settings, Modifier.weight(1.4f))
+            DeckVDivider()
+            KeyDropdown(session, settings, Modifier.weight(0.8f))
+            DeckVDivider()
+            Dropdown("Order", if (byFifths) "Fifths" else "Chromatic", listOf("Chromatic", "Fifths"), if (byFifths) 1 else 0, { byFifths = it == 1 }, Modifier.weight(1.1f))
+        }
     }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Caption(
-            if (custom) "Tap a note to hear it and set its offset below." else "Cents from equal temperament. Tap a note to hear it.",
-            Modifier.weight(1f),
-        )
-        Dropdown("Order", if (byFifths) "Fifths" else "Chromatic", listOf("Chromatic", "Fifths"), if (byFifths) 1 else 0, { byFifths = it == 1 }, Modifier.weight(0.8f))
-    }
+    Caption(
+        if (custom) "Tap a note to hear it and set its offset below." else "Cents from equal temperament: bars rise when sharp, drop when flat. Tap to hear.",
+        Modifier.fillMaxWidth(), align = TextAlign.Center,
+    )
     // 4 rows of 3 tiles share the height that is left, up to a comfortable tile size.
     Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically)) {
         for (row in 0 until 4) {
@@ -241,22 +269,8 @@ private fun androidx.compose.foundation.layout.ColumnScope.TemperamentTool(sessi
                     val d = row * 3 + col
                     val step = if (byFifths) FIFTHS[d] else d
                     val pc = if (custom) step else (settings.key + step) % 12
-                    val off = tuning.offsetCents(pc)
-                    val selected = custom && editing == pc
-                    val accent = LocalAccent.current
-                    val shape = RoundedCornerShape(8.dp)
-                    Column(
-                        Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp).clip(shape)
-                            .background(if (selected) accent else chipTint(), shape)
-                            .border(1.dp, accent.copy(alpha = 0.28f), shape)
-                            .clickable { editing = pc; session.playConcertNote(PitchMath.midiOf(pc, 4)) }
-                            .semantics { contentDescription = "${PitchMath.NOTE_NAMES[pc]}, ${"%+.1f".format(off)} cents from equal. Tap to play." }
-                            .padding(4.dp),
-                        verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        val c = if (selected) LocalOnAccent.current else Ink
-                        Text(pretty(PitchMath.NOTE_NAMES[pc]), style = ResType.label, color = c, maxLines = 1)
-                        Text(if (abs(off) < 0.05) "0.0¢" else "%+.1f¢".format(off), style = ResType.caption, color = c, maxLines = 1)
+                    TuningTile(pc, tuning.offsetCents(pc), custom && editing == pc, Modifier.weight(1f)) {
+                        editing = pc; session.playConcertNote(PitchMath.midiOf(pc, 4))
                     }
                 }
             }
@@ -268,6 +282,45 @@ private fun androidx.compose.foundation.layout.ColumnScope.TemperamentTool(sessi
             AccentSlider((settings.custom[editing] / 50.0).toFloat(), { session.setCustomOffset(editing, it * 50.0) }, -1f..1f,
                 "Cents offset for ${PitchMath.NOTE_NAMES[editing]}", Modifier.weight(1f))
             Text("%+.0f¢".format(settings.custom[editing]), style = ResType.caption, modifier = Modifier.widthIn(min = 44.dp), textAlign = TextAlign.End)
+        }
+    }
+}
+
+/**
+ * One note of the tuning table: its name, a bar showing how far it sits from equal temperament (up = sharp,
+ * down = flat, full height at 35 cents), and the exact offset.
+ */
+@Composable
+private fun TuningTile(pc: Int, off: Double, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val accent = LocalAccent.current
+    val shape = RoundedCornerShape(8.dp)
+    val fg = if (selected) LocalOnAccent.current else Ink
+    val barColor = if (selected) LocalOnAccent.current else accent
+    val hair = com.resonance.app.ui.theme.InkHairline
+    Row(
+        modifier.fillMaxHeight().heightIn(min = 48.dp)
+            .shadow(1.dp, shape, clip = false).clip(shape)
+            .background(if (selected) accent else com.resonance.app.ui.theme.CardColor, shape)
+            .clickable(onClick = onClick)
+            .semantics { contentDescription = "${PitchMath.NOTE_NAMES[pc]}, ${"%+.1f".format(off)} cents from equal. Tap to play." }
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(pretty(PitchMath.NOTE_NAMES[pc]), style = ResType.label.copy(fontSize = 18.sp), color = fg, maxLines = 1)
+            Text(if (abs(off) < 0.05) "0.0¢" else "%+.1f¢".format(off), style = ResType.caption, color = fg.copy(alpha = 0.7f), maxLines = 1)
+        }
+        androidx.compose.foundation.Canvas(Modifier.width(6.dp).fillMaxHeight(0.8f)) {
+            val mid = size.height / 2
+            drawLine(if (selected) barColor.copy(alpha = 0.4f) else hair, androidx.compose.ui.geometry.Offset(0f, mid), androidx.compose.ui.geometry.Offset(size.width, mid), strokeWidth = 1.dp.toPx())
+            val len = (off / 35.0).coerceIn(-1.0, 1.0).toFloat() * mid
+            if (abs(len) > 0.5f) {
+                val top = if (len > 0) mid - len else mid
+                drawRoundRect(
+                    barColor, androidx.compose.ui.geometry.Offset(0f, top), androidx.compose.ui.geometry.Size(size.width, abs(len)),
+                    androidx.compose.ui.geometry.CornerRadius(size.width / 2),
+                )
+            }
         }
     }
 }

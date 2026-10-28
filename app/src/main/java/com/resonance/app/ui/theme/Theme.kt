@@ -116,21 +116,26 @@ val PlexMono = FontFamily(
 
 object ResType {
     val hero = TextStyle(fontFamily = PlexMono, fontWeight = FontWeight.Light, fontSize = 64.sp, letterSpacing = (-1).sp)
-    val title = TextStyle(fontFamily = PlexMono, fontWeight = FontWeight.Light, fontSize = 28.sp)
+    val title = TextStyle(fontFamily = PlexMono, fontWeight = FontWeight.Light, fontSize = 22.sp)
     val label = TextStyle(fontFamily = PlexMono, fontWeight = FontWeight.Medium, fontSize = 16.sp)
     val caption = TextStyle(fontFamily = PlexMono, fontWeight = FontWeight.Normal, fontSize = 13.sp)
+    /** Small caps-style label over a value (dropdown fields, readouts). */
+    val fieldLabel = TextStyle(fontFamily = PlexMono, fontWeight = FontWeight.Medium, fontSize = 10.sp, letterSpacing = 0.8.sp)
+    val value = TextStyle(fontFamily = PlexMono, fontWeight = FontWeight.Medium, fontSize = 15.sp)
 }
 
 private val Shape8 = RoundedCornerShape(8.dp)
 
 @Composable
-fun ResonanceTheme(accentIndex: Int, mode: ThemeMode = ThemeMode.SYSTEM, content: @Composable () -> Unit) {
+fun ResonanceTheme(accentIndex: Int, mode: ThemeMode = ThemeMode.SYSTEM, launcherAccent: Color? = null, content: @Composable () -> Unit) {
     val dark = isDark(mode)
     val bg = if (dark) PaperDark else PaperLight
     val ink = if (dark) PaperLight else InkLight
-    val accent = shownAccent(accentIndex, dark)
+    // Themed Launcher's accent wins when "Match launcher accent" is on and the launcher answers.
+    val accent = launcherAccent?.let { if (dark) accentForDark(it) else it } ?: shownAccent(accentIndex, dark)
     val onAccent = onAccentFor(accent)
-    val card = lerp(if (dark) CardDark else PaperLight, accent, 0.07f)
+    // House style: plain white cards on cream (#1C1C19 on the dark background); accent only on active things.
+    val card = if (dark) CardDark else Color.White
     val scheme = lightColorScheme(
         primary = accent, onPrimary = onAccent,
         secondary = accent, onSecondary = onAccent,

@@ -25,6 +25,8 @@ class ResonanceApp : Application() {
     override fun onCreate() {
         super.onCreate()
         CrashLog.install(this)
+        com.resonance.app.data.LauncherAccent.refresh(this)
+        com.resonance.app.data.LauncherAccent.observe(this) {}
         engine = ResonanceEngine(this)
         session = PracticeSession(
             this, engine, SettingsRepository(this), SetupsRepository(this), RecordingsRepository(this)

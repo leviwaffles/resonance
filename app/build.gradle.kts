@@ -14,8 +14,8 @@ android {
         applicationId = "com.resonance.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "1.2.1"
+        versionCode = 5
+        versionName = "1.3.0"
     }
 
     // Signing: every app's key lives in ~/.android/keys/ on this PC; Resonance.properties there names

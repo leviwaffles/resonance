@@ -8,6 +8,11 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
 
+    <!-- Themed Launcher publishes its accent color here ("Match launcher accent" in Settings). -->
+    <queries>
+        <provider android:authorities="com.themedlauncher.accent" />
+    </queries>
+
     <application
         android:name=".ResonanceApp"
         android:allowBackup="true"

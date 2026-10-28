@@ -38,6 +38,13 @@ import com.resonance.app.ui.theme.LocalAccent
 import com.resonance.app.ui.theme.MenuAction
 import com.resonance.app.ui.theme.ResType
 import com.resonance.app.ui.theme.ToolColumn
+import com.resonance.app.ui.theme.ControlDeck
+import com.resonance.app.ui.theme.DeckDivider
+import com.resonance.app.ui.theme.DeckRow
+import com.resonance.app.ui.theme.DeckVDivider
+import com.resonance.app.ui.theme.Ink
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.unit.sp
 
 private val A4_PRESETS = listOf(415, 440, 442, 443)
 
@@ -82,36 +89,39 @@ fun TunerScreen(vm: MainViewModel) {
             }
         }
         // Reading area: takes the height that is left.
-        Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally) {
-            val noteText = if (r != null) writtenFull(r.targetMidi, settings.transpose) else "–"
-            Column(
-                Modifier.fillMaxWidth().clickable { session.toggleLock() }
-                    .semantics { contentDescription = "Detected note $noteText. Tap to ${if (lock != null) "unlock" else "lock"} the target note." },
-                horizontalAlignment = Alignment.CenterHorizontally,
+        val noteText = if (r != null) writtenFull(r.targetMidi, settings.transpose) else "–"
+        val lockModifier = Modifier.clickable { session.toggleLock() }
+            .semantics { contentDescription = "Detected note $noteText. Tap to ${if (lock != null) "unlock" else "lock"} the target note." }
+        val status = when {
+            !granted -> "Microphone off"
+            micError -> "Microphone unavailable"
+            r != null -> PitchMath.centsLabel(r.cents, settings.inTuneWindow)
+            on -> "Listening…"
+            else -> "Starting…"
+        }
+        if (settings.tunerView == TunerView.METER) {
+            ArcMeter(
+                r?.cents, settings.inTuneWindow, Modifier.weight(1f).fillMaxWidth(),
+                description = if (r != null) PitchMath.centsLabel(r.cents, settings.inTuneWindow) else "Tuner idle",
             ) {
-                com.resonance.app.ui.theme.HeroText(noteText)
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    val l = lock
-                    Icon(if (l != null) Icons.Rounded.Lock else Icons.Rounded.LockOpen, null, tint = if (l != null) LocalAccent.current else InkSecondary)
-                    Caption(if (l != null) "Locked to ${writtenFull(l, settings.transpose)} · tap to unlock" else "Tap the note to lock it")
+                Column(lockModifier, horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(noteText, style = ResType.hero.copy(fontSize = 72.sp), color = Ink, maxLines = 1, softWrap = false)
+                    LockLine(lock, settings)
                 }
             }
-            Text(
-                when {
-                    !granted -> "Microphone off"
-                    micError -> "Microphone unavailable"
-                    r != null -> PitchMath.centsLabel(r.cents, settings.inTuneWindow)
-                    on -> "Listening…"
-                    else -> "Starting…"
-                }, style = ResType.label, textAlign = TextAlign.Center,
-            )
-            Caption(if (r != null) "%.1f Hz · %+.1f¢".format(r.freq, r.cents) else "A4 = ${"%.0f".format(settings.a4)} Hz")
-            if (settings.tunerView == TunerView.METER) {
-                TunerMeter(r?.cents, settings.inTuneWindow, description = if (r != null) PitchMath.centsLabel(r.cents, settings.inTuneWindow) else "Tuner idle")
-            } else {
+        } else {
+            Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(lockModifier, horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(noteText, style = ResType.hero, color = Ink, maxLines = 1, softWrap = false)
+                    LockLine(lock, settings)
+                }
                 val end = history.lastOrNull()?.timeMs ?: 0L
                 PitchGraph(history, end - 8000, end, description = "Pitch history, last 8 seconds")
             }
+        }
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(status, style = ResType.label, textAlign = TextAlign.Center, color = if (r != null && kotlin.math.abs(r.cents) <= settings.inTuneWindow) LocalAccent.current else Ink)
+            Caption(if (r != null) "%.1f Hz · %+.1f¢".format(r.freq, r.cents) else "A4 = ${"%.0f".format(settings.a4)} Hz")
         }
         TuningDropdowns(session, settings, onOtherA4 = { a4Dialog = true })
         if (!granted) AccentButton("Allow microphone", { permission.launch(android.Manifest.permission.RECORD_AUDIO) }, Modifier.fillMaxWidth())
@@ -121,14 +131,25 @@ fun TunerScreen(vm: MainViewModel) {
     if (a4Dialog) NumberDialog("Reference A4 (400–480 Hz)", "%.0f".format(settings.a4), { a4Dialog = false }) { session.setA4(it); a4Dialog = false }
 }
 
-/** Reference pitch, temperament, key and transposition, as two rows of dropdowns. */
+/** "Locked to …" under the note name. */
 @Composable
-private fun TuningDropdowns(session: PracticeSession, settings: Settings, onOtherA4: () -> Unit) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+private fun LockLine(lock: Int?, settings: Settings) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Icon(if (lock != null) Icons.Rounded.Lock else Icons.Rounded.LockOpen, null, Modifier.size(16.dp), tint = if (lock != null) LocalAccent.current else InkSecondary)
+        Caption(if (lock != null) "Locked to ${writtenFull(lock, settings.transpose)}" else "Tap the note to lock it")
+    }
+}
+
+/** Reference pitch, temperament, key and transposition, in one panel. */
+@Composable
+private fun TuningDropdowns(session: PracticeSession, settings: Settings, onOtherA4: () -> Unit) = ControlDeck {
+    DeckRow {
         TemperamentDropdown(session, settings, Modifier.weight(1.4f))
+        DeckVDivider()
         KeyDropdown(session, settings, Modifier.weight(1f))
     }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    DeckDivider()
+    DeckRow {
         val preset = A4_PRESETS.indexOfFirst { settings.a4 == it.toDouble() }
         Dropdown(
             "Reference A4", "${"%.0f".format(settings.a4)} Hz", A4_PRESETS.map { "$it Hz" }, preset,
@@ -139,6 +160,7 @@ private fun TuningDropdowns(session: PracticeSession, settings: Settings, onOthe
                 MenuAction("Other…", onOtherA4),
             ),
         )
+        DeckVDivider()
         TransposeDropdown(session, settings, Modifier.weight(1f))
     }
 }

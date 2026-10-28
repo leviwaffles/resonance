@@ -10,7 +10,9 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -23,9 +25,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -33,31 +40,29 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material.icons.rounded.ArrowDropDown
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 
 private val Shape8 = RoundedCornerShape(8.dp)
+
+/** True inside a [ControlDeck]: fields drop their own box and sit on the deck's surface. */
+private val LocalInDeck = compositionLocalOf { false }
 
 /** Standard screen: 24dp margins, 16dp rhythm, scrolls (works at 200% font scale). */
 @Composable
@@ -66,23 +71,48 @@ fun ScreenColumn(title: String? = null, modifier: Modifier = Modifier, content: 
         modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        if (title != null) Text(title, style = ResType.title, color = LocalAccent.current, maxLines = 1, softWrap = false, modifier = Modifier.padding(top = 8.dp))
+        if (title != null) Text(title, style = ResType.title, color = Ink, maxLines = 1, softWrap = false, modifier = Modifier.padding(top = 8.dp))
         content()
         Spacer(Modifier.height(24.dp))
     }
 }
 
-/** Card washed with a little accent, softly elevated. */
+/** Plain card (white on cream, or the dark card color) with a very soft shadow. */
 @Composable
 fun ResCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     val colors = CardDefaults.cardColors(containerColor = CardColor, contentColor = Ink)
-    val elev = CardDefaults.cardElevation(defaultElevation = 3.dp)
+    val elev = CardDefaults.cardElevation(defaultElevation = 1.dp)
     val inner: @Composable ColumnScope.() -> Unit = {
         Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp), content = content)
     }
     if (onClick != null) Card(onClick = onClick, modifier = modifier.fillMaxWidth(), shape = Shape8, colors = colors, elevation = elev, content = inner)
     else Card(modifier = modifier.fillMaxWidth(), shape = Shape8, colors = colors, elevation = elev, content = inner)
 }
+
+/**
+ * One calm panel holding a screen's settings. Rows of fields are separated by hairlines ([DeckDivider],
+ * [DeckVDivider]) instead of each field drawing its own box.
+ */
+@Composable
+fun ControlDeck(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        modifier.fillMaxWidth().shadow(1.dp, Shape8, clip = false).clip(Shape8).background(CardColor, Shape8),
+    ) {
+        CompositionLocalProvider(LocalInDeck provides true) { content() }
+    }
+}
+
+/** A row of fields inside a [ControlDeck]. Put a [DeckVDivider] between fields. */
+@Composable
+fun DeckRow(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
+    Row(modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically, content = content)
+}
+
+@Composable
+fun DeckDivider() = Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(1.dp).background(InkHairline))
+
+@Composable
+fun DeckVDivider() = Box(Modifier.width(1.dp).height(32.dp).background(InkHairline))
 
 @Composable
 fun Caption(text: String, modifier: Modifier = Modifier, align: TextAlign? = null) =
@@ -96,15 +126,12 @@ fun Label(text: String, modifier: Modifier = Modifier) = Text(text, style = ResT
 fun HeroText(text: String, modifier: Modifier = Modifier) =
     Text(text, style = ResType.hero, color = LocalAccent.current, maxLines = 1, softWrap = false, modifier = modifier)
 
-/**
- * Selectable chip. Selected: flat accent fill. Unselected: accent-washed fill with a faint accent outline.
- * Text never wraps; [compact] trims the horizontal padding.
- */
+/** Selectable chip. Selected: flat accent fill. Unselected: the card surface with a hairline. Never wraps. */
 @Composable
 fun Choice(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, compact: Boolean = false) {
     val accent = LocalAccent.current
     val fill = if (selected) Modifier.background(accent, Shape8)
-    else Modifier.background(chipTint(), Shape8).border(1.dp, accent.copy(alpha = 0.28f), Shape8)
+    else Modifier.background(CardColor, Shape8).border(1.dp, InkHairline, Shape8)
     Box(
         modifier.heightIn(min = 48.dp).clip(Shape8).then(fill)
             .clickable(role = Role.Button, onClick = onClick)
@@ -116,12 +143,35 @@ fun Choice(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modi
     }
 }
 
-/** Filled buttons are flat accent; outlined ones are accent-tinted with an accent border. */
+/** Mutually exclusive options in one rounded track; the chosen one is filled with the accent. */
+@Composable
+fun Segmented(items: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+    val accent = LocalAccent.current
+    Row(
+        modifier.fillMaxWidth().shadow(1.dp, Shape8, clip = false).clip(Shape8).background(CardColor, Shape8).padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        items.forEachIndexed { i, label ->
+            val on = i == selected
+            Box(
+                Modifier.weight(1f).heightIn(min = 40.dp).clip(RoundedCornerShape(6.dp))
+                    .background(if (on) accent else CardColor, RoundedCornerShape(6.dp))
+                    .clickable(role = Role.Tab) { onSelect(i) }
+                    .semantics { contentDescription = if (on) "$label, selected" else label },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(label, style = ResType.label, color = if (on) LocalOnAccent.current else Ink, maxLines = 1, softWrap = false)
+            }
+        }
+    }
+}
+
+/** Filled buttons are flat accent; outlined ones sit on the card surface with a light accent outline. */
 @Composable
 fun AccentButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null, filled: Boolean = true, enabled: Boolean = true) {
     val accent = LocalAccent.current
     val fill = if (filled) Modifier.background(accent, Shape8)
-    else Modifier.background(accentTint(0.10f), Shape8).border(1.dp, accent, Shape8)
+    else Modifier.background(CardColor, Shape8).border(1.dp, accent.copy(alpha = 0.35f), Shape8)
     Box(
         modifier.heightIn(min = 48.dp).alpha(if (enabled) 1f else 0.4f).clip(Shape8).then(fill)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
@@ -140,7 +190,8 @@ fun AccentButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifie
 fun IconAction(icon: ImageVector, description: String, onClick: () -> Unit, modifier: Modifier = Modifier, filled: Boolean = false) {
     val accent = LocalAccent.current
     val side = if (filled) 56.dp else 48.dp
-    val fill = if (filled) Modifier.background(accent, Shape8) else Modifier.background(accentTint(0.10f), Shape8)
+    val fill = if (filled) Modifier.background(accent, Shape8)
+    else Modifier.background(CardColor, Shape8).border(1.dp, InkHairline, Shape8)
     Box(
         modifier.size(side).clip(Shape8).then(fill)
             .clickable(role = Role.Button, onClick = onClick)
@@ -168,7 +219,7 @@ fun AccentSlider(value: Float, onChange: (Float) -> Unit, range: ClosedFloatingP
     val accent = LocalAccent.current
     Slider(
         value = value, onValueChange = onChange, valueRange = range,
-        colors = SliderDefaults.colors(thumbColor = accent, activeTrackColor = accent, inactiveTrackColor = accent.copy(alpha = 0.22f)),
+        colors = SliderDefaults.colors(thumbColor = accent, activeTrackColor = accent, inactiveTrackColor = accent.copy(alpha = 0.16f)),
         modifier = modifier.semantics { contentDescription = description },
     )
 }
@@ -221,7 +272,7 @@ fun ToolColumn(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(title, style = ResType.title, color = LocalAccent.current, maxLines = 1, softWrap = false, modifier = Modifier.weight(1f))
+            Text(title, style = ResType.title, color = Ink, maxLines = 1, softWrap = false, modifier = Modifier.weight(1f))
             actions()
         }
         content()
@@ -232,8 +283,8 @@ fun ToolColumn(
 data class MenuAction(val label: String, val onClick: () -> Unit)
 
 /**
- * Compact labelled dropdown: a small caption over the current value, opening a menu of [options].
- * [actions] are listed after a divider. Selecting never wraps or resizes the field.
+ * Labelled dropdown: a small upper-case label over the current value, opening a menu of [options]
+ * ([actions] follow a divider). Inside a [ControlDeck] it is borderless; on its own it is a small card.
  */
 @Composable
 fun Dropdown(
@@ -247,22 +298,24 @@ fun Dropdown(
     enabled: Boolean = true,
 ) {
     val accent = LocalAccent.current
+    val inDeck = LocalInDeck.current
     var open by remember { mutableStateOf(false) }
+    val surface = if (inDeck) Modifier
+    else Modifier.shadow(1.dp, Shape8, clip = false).background(CardColor, Shape8)
     Box(modifier) {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp).alpha(if (enabled) 1f else 0.4f).clip(Shape8)
-                .background(chipTint(), Shape8).border(1.dp, accent.copy(alpha = 0.28f), Shape8)
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).then(surface).clip(Shape8).alpha(if (enabled) 1f else 0.38f)
                 // A menu with a single action (and no values) just runs it.
                 .clickable(enabled = enabled, role = Role.DropdownList) { if (options.isEmpty() && actions.size == 1) actions[0].onClick() else open = true }
                 .semantics { contentDescription = "$label: $value" }
-                .padding(start = 10.dp, end = 2.dp, top = 4.dp, bottom = 4.dp),
+                .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
-                Text(label, style = ResType.caption.copy(fontSize = 11.sp), color = InkSecondary, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-                Text(value, style = ResType.label.copy(fontSize = 15.sp), color = Ink, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                Text(label.uppercase(), style = ResType.fieldLabel, color = InkSecondary, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                Text(value, style = ResType.value, color = Ink, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
             }
-            Icon(Icons.Rounded.ArrowDropDown, null, tint = accent)
+            Icon(Icons.Rounded.ArrowDropDown, null, tint = accent.copy(alpha = 0.7f))
         }
         DropdownMenu(open, { open = false }) {
             options.forEachIndexed { i, o ->

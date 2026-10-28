@@ -41,6 +41,7 @@ class SettingsRepository(private val context: Context) {
         val awake = booleanPreferencesKey("awake")
         val onboarded = booleanPreferencesKey("onboarded")
         val theme = stringPreferencesKey("theme")
+        val launcher = booleanPreferencesKey("match_launcher")
     }
 
     private inline fun <reified T : Enum<T>> String?.toEnum(default: T): T =
@@ -67,6 +68,7 @@ class SettingsRepository(private val context: Context) {
             keepAwake = this[K.awake] ?: d.keepAwake,
             onboardingDone = this[K.onboarded] ?: d.onboardingDone,
             themeMode = this[K.theme].toEnum(d.themeMode),
+            matchLauncher = this[K.launcher] ?: d.matchLauncher,
         )
     }
 
@@ -89,6 +91,7 @@ class SettingsRepository(private val context: Context) {
         this[K.awake] = s.keepAwake
         this[K.onboarded] = s.onboardingDone
         this[K.theme] = s.themeMode.name
+        this[K.launcher] = s.matchLauncher
     }
 
     val settings: Flow<Settings> = store.data.map { it.toSettings() }.catch { emit(Settings()) }

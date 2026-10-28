@@ -2,6 +2,8 @@ package com.resonance.app.ui.screens
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -76,6 +78,7 @@ fun CircleOfFifths(
     val onAccent = LocalOnAccent.current
     val ink = Ink
     val hair = InkHairline
+    val card = com.resonance.app.ui.theme.CardColor
     val node = 48.dp
 
     fun name(pc: Int) = pretty(PitchMath.NOTE_NAMES[((pc + labelOffset) % 12 + 12) % 12])
@@ -91,6 +94,18 @@ fun CircleOfFifths(
             val c = Offset(this.size.width / 2, this.size.height / 2)
             val rr = radius.toPx()
             drawCircle(hair, rr, c, style = Stroke(1.dp.toPx()))
+            // Lines joining the sounding notes show the chord's shape on the wheel.
+            val chord = order.indices.filter { order[it] in activePcs }
+            if (chord.size >= 2) {
+                val path = androidx.compose.ui.graphics.Path()
+                chord.forEachIndexed { k, i ->
+                    val a = Math.toRadians(-90.0 + i * 30.0)
+                    val p = Offset(c.x + rr * cos(a).toFloat(), c.y + rr * sin(a).toFloat())
+                    if (k == 0) path.moveTo(p.x, p.y) else path.lineTo(p.x, p.y)
+                }
+                if (chord.size >= 3) { path.close(); drawPath(path, accent.copy(alpha = 0.05f)) }
+                drawPath(path, accent.copy(alpha = 0.4f), style = Stroke(1.5.dp.toPx(), cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+            }
             if (fifths && selIdx != null && selIdx >= 0) {
                 drawArc(
                     accent.copy(alpha = 0.16f), -90f + selIdx * 30f - 45f, 90f, false,
@@ -108,7 +123,9 @@ fun CircleOfFifths(
             val neighbour = fifths && selIdx != null && selIdx >= 0 && (i == (selIdx + 1) % 12 || i == (selIdx + 11) % 12)
             val label = name(pc)
             val base = Modifier.offset(x, y).size(node).clip(CircleShape)
-                .background(if (selected) accent else Color.Transparent, CircleShape)
+                .padding(3.dp)
+                .background(if (selected) accent else card, CircleShape)
+                .border(1.dp, if (selected) Color.Transparent else hair, CircleShape)
                 .semantics { contentDescription = if (selected) "$label, selected, ${keySignature(pc + labelOffset)}" else label }
             val interactive = if (onPress != null) base.pointerInput(pc) {
                 detectTapGestures(onPress = {

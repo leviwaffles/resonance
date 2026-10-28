@@ -39,6 +39,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.drawText
+import androidx.compose.foundation.layout.padding
 import com.resonance.app.audio.AccentState
 import com.resonance.app.audio.GraphPoint
 import com.resonance.app.ui.theme.InkHairline
@@ -159,13 +161,20 @@ fun BeatDots(accents: List<AccentState>, current: Int, running: Boolean, modifie
     }
 }
 
-/** Circular tempo dial. Drag around the ring to change BPM (20-300). */
+/**
+ * Circular tempo dial. Drag around the ring (or tap it) to set 20-300 BPM. Ticks every 20 BPM, labels at the
+ * common tempos. [pulse] (0..1) briefly brightens the ring on each beat; the knob eases to a new tempo.
+ */
 @Composable
-fun MetronomeDial(bpm: Int, onBpm: (Int) -> Unit, modifier: Modifier = Modifier, marking: String) {
+fun MetronomeDial(bpm: Int, onBpm: (Int) -> Unit, modifier: Modifier = Modifier, marking: String, pulse: Float = 0f) {
     val accent = LocalAccent.current
     val ink = com.resonance.app.ui.theme.Ink
-    val hair = InkHairline
-    val paper = Paper
+    val track = ink.copy(alpha = 0.08f)
+    val card = com.resonance.app.ui.theme.CardColor
+    val reduce = rememberReduceMotion()
+    val shown by animateFloatAsState(bpm.toFloat(), if (reduce) snap() else tween(160), label = "knob")
+    val labelStyle = ResType.caption.copy(fontSize = 10.sp, color = com.resonance.app.ui.theme.InkSecondary)
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
     val current by rememberUpdatedState(onBpm)
     fun fromPoint(p: Offset, size: Size) {
         val dx = p.x - size.width / 2
@@ -188,26 +197,98 @@ fun MetronomeDial(bpm: Int, onBpm: (Int) -> Unit, modifier: Modifier = Modifier,
         contentAlignment = Alignment.Center,
     ) {
         Canvas(Modifier.fillMaxSize()) {
-            val stroke = 6.dp.toPx()
-            val r = size.minDimension / 2 - 16.dp.toPx()
-            val tl = Offset(size.width / 2 - r, size.height / 2 - r)
+            val stroke = 10.dp.toPx()
+            val r = size.minDimension / 2 - 30.dp.toPx()
+            val center = Offset(size.width / 2, size.height / 2)
+            val tl = Offset(center.x - r, center.y - r)
             val sz = Size(r * 2, r * 2)
-            drawArc(hair, 135f, 270f, false, tl, sz, style = Stroke(stroke, cap = StrokeCap.Round))
-            val sweep = (bpm - 20) / 280f * 270f
-            drawArc(accent, 135f, sweep, false, tl, sz, style = Stroke(stroke, cap = StrokeCap.Round))
-            val ang = Math.toRadians((135f + sweep).toDouble())
-            val c = Offset(size.width / 2 + (r * cos(ang)).toFloat(), size.height / 2 + (r * sin(ang)).toFloat())
-            drawCircle(paper, 13.dp.toPx(), c)
-            drawCircle(accent, 13.dp.toPx(), c, style = Stroke(3.dp.toPx()))
+            fun angleOf(b: Float) = 135f + (b - 20f) / 280f * 270f
+            fun onRing(deg: Float, radius: Float) = Math.toRadians(deg.toDouble()).let { Offset(center.x + radius * cos(it).toFloat(), center.y + radius * sin(it).toFloat()) }
+            // soft disc behind the number that brightens with the beat
+            drawCircle(accent.copy(alpha = 0.035f + 0.07f * pulse), r - stroke, center)
+            drawArc(track, 135f, 270f, false, tl, sz, style = Stroke(stroke, cap = StrokeCap.Round))
+            val sweep = angleOf(shown) - 135f
+            drawArc(accent.copy(alpha = 0.85f + 0.15f * pulse), 135f, sweep, false, tl, sz, style = Stroke(stroke, cap = StrokeCap.Round))
+            if (pulse > 0f) drawArc(accent.copy(alpha = 0.25f * pulse), 135f, 270f, false, tl, sz, style = Stroke(stroke + 8.dp.toPx() * pulse, cap = StrokeCap.Round))
+            // ticks outside the ring, with labels at the everyday tempos
+            for (b in 20..300 step 20) {
+                val deg = angleOf(b.toFloat())
+                val major = b % 60 == 0
+                val a = onRing(deg, r + stroke / 2 + 4.dp.toPx())
+                val e = onRing(deg, r + stroke / 2 + (if (major) 10.dp else 6.dp).toPx())
+                drawLine(ink.copy(alpha = if (major) 0.45f else 0.2f), a, e, strokeWidth = 1.dp.toPx(), cap = StrokeCap.Round)
+                if (major) {
+                    val t = measurer.measure(b.toString(), labelStyle)
+                    val p = onRing(deg, r + stroke / 2 + 20.dp.toPx())
+                    drawText(t, topLeft = Offset(p.x - t.size.width / 2f, p.y - t.size.height / 2f))
+                }
+            }
+            val knob = onRing(angleOf(shown), r)
+            drawCircle(card, 14.dp.toPx(), knob)
+            drawCircle(accent, 14.dp.toPx(), knob, style = Stroke(3.dp.toPx()))
         }
         // The number scales with the dial so it never runs into the ring on a small screen.
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            val size = minOf(64f, minOf(maxWidth, maxHeight).value * 0.22f).sp
+            val size = minOf(72f, minOf(maxWidth, maxHeight).value * 0.22f).sp
             androidx.compose.foundation.layout.Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(bpm.toString(), style = ResType.hero.copy(fontSize = size), color = accent, maxLines = 1, softWrap = false)
-                Text(marking, style = ResType.caption, color = com.resonance.app.ui.theme.InkSecondary)
+                Text(bpm.toString(), style = ResType.hero.copy(fontSize = size), color = ink, maxLines = 1, softWrap = false)
+                Text(marking.uppercase(), style = ResType.fieldLabel, color = com.resonance.app.ui.theme.InkSecondary)
             }
         }
+    }
+}
+
+/**
+ * Semicircular tuner meter for the space above the controls: ±50 cents across the arc, the in-tune zone shaded
+ * (and glowing while you are inside it), a sprung needle, and [content] (the note name) centred under the arc.
+ */
+@Composable
+fun ArcMeter(cents: Double?, window: Int, modifier: Modifier = Modifier, description: String, content: @Composable () -> Unit) {
+    val accent = LocalAccent.current
+    val ink = com.resonance.app.ui.theme.Ink
+    val reduce = rememberReduceMotion()
+    val target = ((cents ?: 0.0).coerceIn(-50.0, 50.0) / 50.0).toFloat()
+    val pos by animateFloatAsState(target, if (reduce) snap() else spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessMediumLow), label = "needle")
+    val inTune = cents != null && abs(cents) <= window
+    val glow by animateFloatAsState(if (inTune) 1f else 0f, if (reduce) snap() else tween(200), label = "glow")
+    val labelStyle = ResType.caption.copy(fontSize = 10.sp, color = com.resonance.app.ui.theme.InkSecondary)
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier.semantics { contentDescription = description }) {
+        // The note sits inside the half circle, on the hub.
+        val rDp = min(maxWidth.value / 2 - 28f, maxHeight.value - 44f).coerceAtLeast(40f)
+        // The hub sits near the bottom so the status line below follows right after; spare room goes on top.
+        val hubDp = maxHeight.value - 6f
+        Canvas(Modifier.fillMaxSize()) {
+            val w = size.width
+            val stroke = 10.dp.toPx()
+            val r = rDp.dp.toPx()
+            val center = Offset(w / 2, hubDp.dp.toPx())
+            val tl = Offset(center.x - r, center.y - r)
+            val sz = Size(r * 2, r * 2)
+            fun deg(c: Float) = 270f + c / 50f * 90f
+            fun onArc(d: Float, radius: Float) = Math.toRadians(d.toDouble()).let { Offset(center.x + radius * cos(it).toFloat(), center.y + radius * sin(it).toFloat()) }
+            drawArc(ink.copy(alpha = 0.08f), 180f, 180f, false, tl, sz, style = Stroke(stroke, cap = StrokeCap.Round))
+            val band = window / 50f * 90f
+            drawArc(accent.copy(alpha = 0.22f + 0.5f * glow), 270f - band, band * 2, false, tl, sz, style = Stroke(stroke + 6.dp.toPx() * glow))
+            for (c in -50..50 step 10) {
+                val major = c % 50 == 0 || c == 0
+                val a = onArc(deg(c.toFloat()), r + stroke / 2 + 4.dp.toPx())
+                val e = onArc(deg(c.toFloat()), r + stroke / 2 + (if (major) 11.dp else 6.dp).toPx())
+                drawLine(ink.copy(alpha = if (major) 0.45f else 0.2f), a, e, strokeWidth = 1.dp.toPx(), cap = StrokeCap.Round)
+                if (major) {
+                    val t = measurer.measure(if (c > 0) "+$c" else "$c", labelStyle)
+                    val p = onArc(deg(c.toFloat()), r + stroke / 2 + 21.dp.toPx())
+                    drawText(t, topLeft = Offset(p.x - t.size.width / 2f, p.y - t.size.height / 2f))
+                }
+            }
+            // needle from inside the arc to its tip
+            val alpha = if (cents == null) 0.25f else 1f
+            val tip = onArc(deg(pos * 50f), r + stroke / 2)
+            val base = onArc(deg(pos * 50f), r - 26.dp.toPx())
+            drawLine(accent.copy(alpha = alpha), base, tip, strokeWidth = (if (inTune) 5.dp else 3.dp).toPx(), cap = StrokeCap.Round)
+            drawCircle(accent.copy(alpha = alpha), (if (inTune) 7.dp else 5.dp).toPx(), tip)
+        }
+        Box(Modifier.fillMaxSize().padding(bottom = (maxHeight.value - hubDp).coerceAtLeast(0f).dp), contentAlignment = Alignment.BottomCenter) { content() }
     }
 }
 

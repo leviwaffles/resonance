@@ -87,8 +87,15 @@ fun SettingsScreen(vm: MainViewModel, nav: NavController) {
                     Choice(m.label, s.themeMode == m, { session.updateSettings { it.copy(themeMode = m) } }, Modifier.weight(1f), compact = true)
                 }
             }
+            val launcher by com.resonance.app.data.LauncherAccent.current.collectAsStateWithLifecycle()
+            ToggleRow(
+                "Match launcher accent",
+                if (launcher == null) "Themed Launcher isn't answering, so your pick below is used." else "Uses Themed Launcher's accent color.",
+                s.matchLauncher,
+            ) { v -> session.updateSettings { it.copy(matchLauncher = v) } }
             Text("Accent color", style = ResType.label)
             AccentSwatches(s.accentIndex) { session.setAccent(it) }
+            if (s.matchLauncher && launcher != null) Caption("Turn off Match launcher accent to use a color from this list.")
         }
         ResCard {
             Text("Tuning", style = ResType.label)

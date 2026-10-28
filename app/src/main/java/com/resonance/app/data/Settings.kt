@@ -29,6 +29,8 @@ data class Settings(
     val keepAwake: Boolean = true,
     val onboardingDone: Boolean = false,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    /** Use Themed Launcher's accent color when it is installed, instead of [accentIndex]. */
+    val matchLauncher: Boolean = true,
 ) {
     val tuning: Tuning = Tuning(a4, temperament, key, custom)
 }

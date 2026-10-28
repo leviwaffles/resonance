@@ -33,10 +33,10 @@ class ScreenshotTest {
 
     private val out = File(System.getProperty("screenshotDir") ?: "build/screenshots")
 
-    private fun launch(temperament: TemperamentType = TemperamentType.EQUAL) {
+    private fun launch(temperament: TemperamentType = TemperamentType.EQUAL, dark: Boolean = false) {
         assumeTrue(System.getProperty("screenshots") == "true")
         val app = ApplicationProvider.getApplicationContext<Application>()
-        runBlocking { SettingsRepository(app).update { it.copy(onboardingDone = true, temperament = temperament) } }
+        runBlocking { SettingsRepository(app).update { it.copy(onboardingDone = true, temperament = temperament, themeMode = if (dark) com.resonance.app.data.ThemeMode.DARK else com.resonance.app.data.ThemeMode.LIGHT) } }
         ActivityScenario.launch(MainActivity::class.java)
         compose.waitForIdle()
     }
@@ -70,8 +70,8 @@ class ScreenshotTest {
         File(out, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
-    private fun allTools(prefix: String) {
-        launch()
+    private fun allTools(prefix: String, dark: Boolean = false) {
+        launch(dark = dark)
         shot("${prefix}metronome")
         tab("Tune"); shot("${prefix}tune")
         tab("Tools"); shot("${prefix}tools_notes")
@@ -81,6 +81,8 @@ class ScreenshotTest {
     }
 
     @Test fun phone() = allTools("")
+
+    @Test fun darkPhone() = allTools("dark_", dark = true)
 
     @Config(qualifiers = "w360dp-h640dp-xhdpi")
     @Test fun smallPhone() = allTools("small_")
@@ -95,11 +97,17 @@ class ScreenshotTest {
     @Test fun notesPlaying() {
         launch()
         tab("Tools")
-        val app = ApplicationProvider.getApplicationContext<Application>() as com.resonance.app.ResonanceApp
-        app.session.setHold(true); app.session.notePress(0); app.session.notePress(4); app.session.notePress(7)
-        repeat(20) { compose.mainClock.advanceTimeBy(100); compose.waitForIdle(); Thread.sleep(20) }
+        // Same taps a player would make: Hold on, then C, E and G latch.
+        tab("Hold")
+        listOf("C", "E", "G").forEach { tab(it) }
         shot("tools_notes_playing")
-        app.session.stopAll()
+        (ApplicationProvider.getApplicationContext<Application>() as com.resonance.app.ResonanceApp).session.stopAll()
+    }
+
+    @Test fun justTuning() {
+        launch(TemperamentType.JUST_MAJOR)
+        tab("Tools"); tab("Tuning")
+        shot("tools_temperament_just")
     }
 
     @Test fun customTemperament() {

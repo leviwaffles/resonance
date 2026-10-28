@@ -50,6 +50,11 @@ import com.resonance.app.ui.theme.ResType
 import com.resonance.app.ui.theme.Stepper
 import com.resonance.app.ui.theme.ToggleRow
 import com.resonance.app.ui.theme.ToolColumn
+import com.resonance.app.ui.theme.ControlDeck
+import com.resonance.app.ui.theme.DeckDivider
+import com.resonance.app.ui.theme.DeckRow
+import com.resonance.app.ui.theme.DeckVDivider
+import androidx.compose.foundation.layout.padding
 
 private val DENOMINATORS = listOf(2, 4, 8, 16)
 private val COUNT_INS = listOf("Off" to 0, "1 bar" to 1, "2 bars" to 2)
@@ -71,6 +76,16 @@ fun MetronomeScreen(vm: MainViewModel, nav: androidx.navigation.NavController) {
     var bpmDialog by remember { mutableStateOf(false) }
     var practiceDialog by remember { mutableStateOf(false) }
     var saveDialog by remember { mutableStateOf(false) }
+    // Brief glow on each audible beat, stronger on accented beats.
+    val pulse = remember { androidx.compose.animation.core.Animatable(0f) }
+    val reduce = com.resonance.app.ui.theme.rememberReduceMotion()
+    androidx.compose.runtime.LaunchedEffect(beat.seq) {
+        if (on && !reduce && beat.seq > 0 && beat.audible) {
+            val strong = cfg.accents.getOrNull(beat.beat) == com.resonance.app.audio.AccentState.ACCENT
+            pulse.snapTo(if (strong) 1f else 0.55f)
+            pulse.animateTo(0f, androidx.compose.animation.core.tween(280))
+        }
+    }
 
     ToolColumn(title = "Metronome", actions = {
         Dropdown(
@@ -81,7 +96,7 @@ fun MetronomeScreen(vm: MainViewModel, nav: androidx.navigation.NavController) {
     }) {
         // The dial takes whatever height is left, so everything below stays on screen.
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-            MetronomeDial(cfg.bpm, { session.setBpm(it) }, Modifier.fillMaxHeight().widthIn(max = 300.dp), marking = PitchMath.tempoMarking(cfg.bpm))
+            MetronomeDial(cfg.bpm, { session.setBpm(it) }, Modifier.fillMaxHeight().widthIn(max = 340.dp), marking = PitchMath.tempoMarking(cfg.bpm), pulse = pulse.value)
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             IconAction(Icons.Rounded.Remove, "Decrease tempo", { session.setBpm(cfg.bpm - 1) })
@@ -96,30 +111,39 @@ fun MetronomeScreen(vm: MainViewModel, nav: androidx.navigation.NavController) {
             if (cfg.countInBars > 0 && on && beat.countIn) "Count-in…" else "Tap a dot: accent, normal, soft, muted",
             Modifier.fillMaxWidth(), align = androidx.compose.ui.text.style.TextAlign.Center,
         )
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Dropdown("Beats", "${cfg.beats}", (1..12).map { "$it" }, cfg.beats - 1, { session.setBeats(it + 1) }, Modifier.weight(1f))
-            Dropdown("Note", "/${cfg.denominator}", DENOMINATORS.map { "/$it" }, DENOMINATORS.indexOf(cfg.denominator), { session.setDenominator(DENOMINATORS[it]) }, Modifier.weight(1f))
-            Dropdown("Subdivision", cfg.subdivision.label, Subdivision.values().map { it.label }, cfg.subdivision.ordinal, { session.setSubdivision(Subdivision.values()[it]) }, Modifier.weight(1.3f))
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Dropdown("Sound", cfg.sound.label, ClickSound.values().map { it.label }, cfg.sound.ordinal, { session.setSound(ClickSound.values()[it]) }, Modifier.weight(1f))
-            Dropdown("Count-in", COUNT_INS.first { it.second == cfg.countInBars }.first, COUNT_INS.map { it.first }, COUNT_INS.indexOfFirst { it.second == cfg.countInBars },
-                { i -> session.updateMetronome { it.copy(countInBars = COUNT_INS[i].second) } }, Modifier.weight(1f))
-            Dropdown("Practice", practiceSummary(cfg), emptyList(), -1, {}, Modifier.weight(1.3f),
-                actions = listOf(MenuAction("Tempo trainer and silent bars…") { practiceDialog = true }))
-        }
-        if (cfg.subdivision == Subdivision.CUSTOM) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                cfg.customMask.forEachIndexed { i, sounding ->
-                    Choice("${i + 1}", sounding, {
-                        session.updateMetronome { c -> c.copy(customMask = c.customMask.toMutableList().also { it[i] = !it[i] }) }
-                    }, Modifier.weight(1f), compact = true)
+        ControlDeck {
+            DeckRow {
+                Dropdown("Beats", "${cfg.beats}", (1..12).map { "$it" }, cfg.beats - 1, { session.setBeats(it + 1) }, Modifier.weight(1f))
+                DeckVDivider()
+                Dropdown("Note", "/${cfg.denominator}", DENOMINATORS.map { "/$it" }, DENOMINATORS.indexOf(cfg.denominator), { session.setDenominator(DENOMINATORS[it]) }, Modifier.weight(1f))
+                DeckVDivider()
+                Dropdown("Subdivision", cfg.subdivision.label, Subdivision.values().map { it.label }, cfg.subdivision.ordinal, { session.setSubdivision(Subdivision.values()[it]) }, Modifier.weight(1.3f))
+            }
+            DeckDivider()
+            DeckRow {
+                Dropdown("Sound", cfg.sound.label, ClickSound.values().map { it.label }, cfg.sound.ordinal, { session.setSound(ClickSound.values()[it]) }, Modifier.weight(1f))
+                DeckVDivider()
+                Dropdown("Count-in", COUNT_INS.first { it.second == cfg.countInBars }.first, COUNT_INS.map { it.first }, COUNT_INS.indexOfFirst { it.second == cfg.countInBars },
+                    { i -> session.updateMetronome { it.copy(countInBars = COUNT_INS[i].second) } }, Modifier.weight(1f))
+                DeckVDivider()
+                Dropdown("Practice", practiceSummary(cfg), emptyList(), -1, {}, Modifier.weight(1.3f),
+                    actions = listOf(MenuAction("Tempo trainer and silent bars…") { practiceDialog = true }))
+            }
+            if (cfg.subdivision == Subdivision.CUSTOM) {
+                DeckDivider()
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().padding(8.dp)) {
+                    cfg.customMask.forEachIndexed { i, sounding ->
+                        Choice("${i + 1}", sounding, {
+                            session.updateMetronome { c -> c.copy(customMask = c.customMask.toMutableList().also { it[i] = !it[i] }) }
+                        }, Modifier.weight(1f), compact = true)
+                    }
                 }
             }
-        }
-        Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.AutoMirrored.Rounded.VolumeUp, null, Modifier.size(20.dp), tint = InkSecondary)
-            AccentSlider(cfg.volume, { v -> session.updateMetronome { it.copy(volume = v) } }, description = "Click volume", modifier = Modifier.weight(1f))
+            DeckDivider()
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.AutoMirrored.Rounded.VolumeUp, null, Modifier.size(20.dp), tint = InkSecondary)
+                AccentSlider(cfg.volume, { v -> session.updateMetronome { it.copy(volume = v) } }, description = "Click volume", modifier = Modifier.weight(1f).padding(start = 8.dp))
+            }
         }
         AccentButton(if (on) "Stop" else "Start", { session.setMetronomeRunning(!on) }, Modifier.fillMaxWidth(), icon = if (on) Icons.Rounded.Stop else Icons.Rounded.PlayArrow)
     }

@@ -105,18 +105,16 @@ fun AppRoot(vm: MainViewModel) {
     val settings by session.settings.collectAsStateWithLifecycle()
     val dark = isDark(settings.themeMode)
     val activity = LocalContext.current as? ComponentActivity
-    val navIconsLight = onAccentFor(shownAccent(settings.accentIndex, dark)) == PaperLight
+    val launcher by com.resonance.app.data.LauncherAccent.current.collectAsStateWithLifecycle()
 
-    // Status bar icons follow light/dark; navigation bar icons follow the accent-shaded bottom bar.
-    DisposableEffect(dark, navIconsLight) {
-        activity?.enableEdgeToEdge(
-            statusBarStyle = if (dark) SystemBarStyle.dark(AColor.TRANSPARENT) else SystemBarStyle.light(AColor.TRANSPARENT, AColor.TRANSPARENT),
-            navigationBarStyle = if (navIconsLight) SystemBarStyle.dark(AColor.TRANSPARENT) else SystemBarStyle.light(AColor.TRANSPARENT, AColor.TRANSPARENT),
-        )
+    // The bottom bar is paper-colored now, so both system bars just follow light/dark.
+    DisposableEffect(dark) {
+        val style = if (dark) SystemBarStyle.dark(AColor.TRANSPARENT) else SystemBarStyle.light(AColor.TRANSPARENT, AColor.TRANSPARENT)
+        activity?.enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
         onDispose { }
     }
 
-    ResonanceTheme(settings.accentIndex, settings.themeMode) {
+    ResonanceTheme(settings.accentIndex, settings.themeMode, launcherAccent = if (settings.matchLauncher) launcher else null) {
         Box(Modifier.fillMaxSize().background(Paper)) {
             when {
                 !loaded -> {}
@@ -201,13 +199,19 @@ private fun MainScaffold(vm: MainViewModel) {
 private fun BottomBar(nav: NavHostController, activeTabs: Set<String>, summary: String, onStopAll: () -> Unit) {
     val accent = LocalAccent.current
     val onAccent = com.resonance.app.ui.theme.LocalOnAccent.current
+    val hair = InkHairline
     val route = nav.currentBackStackEntryAsState().value?.destination?.route ?: "metronome"
-    Row(Modifier.fillMaxWidth().background(accent).navigationBarsPadding().height(40.dp)) {
+    // Paper-colored bar with a hairline on top: the accent is kept for the selected tab and Stop.
+    Row(
+        Modifier.fillMaxWidth().background(Paper)
+            .drawBehind { drawLine(hair, androidx.compose.ui.geometry.Offset(0f, 0f), androidx.compose.ui.geometry.Offset(size.width, 0f), strokeWidth = 1.dp.toPx()) }
+            .navigationBarsPadding().height(48.dp),
+    ) {
         TABS.forEach { t ->
             val selected = route.startsWith(t.match) || (t.match == "metronome" && route == "setups") ||
                 (t.match == "settings" && route == "about")
             val running = t.match in activeTabs
-            val tint = if (selected) onAccent else onAccent.copy(alpha = 0.6f)
+            val tint = if (selected) accent else InkSecondary
             Column(
                 Modifier.weight(1f).fillMaxHeight()
                     .clickable(role = androidx.compose.ui.semantics.Role.Tab) {
@@ -224,14 +228,14 @@ private fun BottomBar(nav: NavHostController, activeTabs: Set<String>, summary: 
             ) {
                 Box(
                     Modifier.width(20.dp).height(2.dp)
-                        .background(if (selected) onAccent else Color.Transparent, androidx.compose.foundation.shape.RoundedCornerShape(1.dp)),
+                        .background(if (selected) accent else Color.Transparent, androidx.compose.foundation.shape.RoundedCornerShape(1.dp)),
                 )
                 androidx.compose.foundation.layout.Spacer(Modifier.height(4.dp))
                 Box {
                     androidx.compose.material3.Icon(t.icon, contentDescription = null, modifier = Modifier.size(22.dp), tint = tint)
                     if (running) Box(
                         Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-2).dp).size(7.dp)
-                            .background(onAccent, androidx.compose.foundation.shape.CircleShape),
+                            .background(accent, androidx.compose.foundation.shape.CircleShape),
                     )
                 }
             }
@@ -242,8 +246,8 @@ private fun BottomBar(nav: NavHostController, activeTabs: Set<String>, summary: 
                     .semantics { contentDescription = "Stop all: $summary" },
                 contentAlignment = Alignment.Center,
             ) {
-                Box(Modifier.size(30.dp).background(onAccent, androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) {
-                    androidx.compose.material3.Icon(Icons.Rounded.Stop, contentDescription = null, modifier = Modifier.size(20.dp), tint = accent)
+                Box(Modifier.size(32.dp).background(accent, androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) {
+                    androidx.compose.material3.Icon(Icons.Rounded.Stop, contentDescription = null, modifier = Modifier.size(20.dp), tint = onAccent)
                 }
             }
         }
