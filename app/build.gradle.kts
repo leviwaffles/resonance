@@ -14,8 +14,8 @@ android {
         applicationId = "com.resonance.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.2.0"
+        versionCode = 4
+        versionName = "1.2.1"
     }
 
     // Signing: every app's key lives in ~/.android/keys/ on this PC; Resonance.properties there names
@@ -54,9 +54,9 @@ android {
         unitTests.isIncludeAndroidResources = true
         // Screenshot tests only run with -Pscreenshots (see ScreenshotTest).
         unitTests.all {
+            it.setForkEvery(1) // a fresh JVM per test class: the DataStore singleton must not outlive one test's app
             if (project.hasProperty("screenshots")) {
                 it.systemProperty("screenshots", "true")
-                it.setForkEvery(1) // the DataStore singleton must not outlive one test's app
                 it.systemProperty("screenshotDir", layout.buildDirectory.dir("screenshots").get().asFile.path)
             }
         }

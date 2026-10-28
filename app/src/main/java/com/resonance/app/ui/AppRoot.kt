@@ -75,6 +75,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import com.resonance.app.ui.theme.IconAction
@@ -133,6 +134,8 @@ private fun MainScaffold(vm: MainViewModel) {
     val settings by session.settings.collectAsStateWithLifecycle()
     val summary by session.activeSummary.collectAsStateWithLifecycle()
     val any by session.anyActive.collectAsStateWithLifecycle()
+    val sounding by session.sounding.collectAsStateWithLifecycle()
+    val recording by session.recording.collectAsStateWithLifecycle()
     val tuner by session.tunerRunning.collectAsStateWithLifecycle()
     val metroOn by session.metroRunning.collectAsStateWithLifecycle()
     val beat by session.engine.beat.collectAsStateWithLifecycle()
@@ -156,8 +159,12 @@ private fun MainScaffold(vm: MainViewModel) {
             containerColor = Paper,
             bottomBar = {
                 Column {
-                    if (summary.isNotBlank()) NowPlayingStrip(summary) { session.stopAll() }
-                    BottomBar(nav)
+                    val active = buildSet {
+                        if (metroOn) add("metronome")
+                        if (sounding) add("tools")
+                        if (recording) add("recording")
+                    }
+                    BottomBar(nav, active, summary) { session.stopAll() }
                 }
             },
         ) { pad ->
@@ -185,20 +192,13 @@ private fun MainScaffold(vm: MainViewModel) {
     }
 }
 
+/**
+ * Running tools are marked with a dot on their tab, and a Stop-all button joins the bar while anything plays.
+ * This replaces a "now playing" strip above the bar: the strip changed the screen height, which made the
+ * dial and note wheel shrink the moment you started them.
+ */
 @Composable
-private fun NowPlayingStrip(summary: String, onStop: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().background(accentTint(0.16f)).heightIn(min = 48.dp).padding(start = 24.dp, end = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(summary, style = ResType.caption, color = Ink, maxLines = 1, softWrap = false, modifier = Modifier.weight(1f))
-        IconAction(Icons.Rounded.Stop, "Stop all tools", onStop)
-    }
-}
-
-/** Very slim bottom bar: 40dp, icons only (labels are kept for TalkBack), a short bar marks the current tab. */
-@Composable
-private fun BottomBar(nav: NavHostController) {
+private fun BottomBar(nav: NavHostController, activeTabs: Set<String>, summary: String, onStopAll: () -> Unit) {
     val accent = LocalAccent.current
     val onAccent = com.resonance.app.ui.theme.LocalOnAccent.current
     val route = nav.currentBackStackEntryAsState().value?.destination?.route ?: "metronome"
@@ -206,6 +206,7 @@ private fun BottomBar(nav: NavHostController) {
         TABS.forEach { t ->
             val selected = route.startsWith(t.match) || (t.match == "metronome" && route == "setups") ||
                 (t.match == "settings" && route == "about")
+            val running = t.match in activeTabs
             val tint = if (selected) onAccent else onAccent.copy(alpha = 0.6f)
             Column(
                 Modifier.weight(1f).fillMaxHeight()
@@ -216,7 +217,9 @@ private fun BottomBar(nav: NavHostController) {
                             restoreState = t.match != "tools"
                         }
                     }
-                    .semantics { contentDescription = if (selected) "${t.label}, selected" else t.label },
+                    .semantics {
+                        contentDescription = t.label + (if (running) ", playing" else "") + (if (selected) ", selected" else "")
+                    },
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
             ) {
                 Box(
@@ -224,7 +227,24 @@ private fun BottomBar(nav: NavHostController) {
                         .background(if (selected) onAccent else Color.Transparent, androidx.compose.foundation.shape.RoundedCornerShape(1.dp)),
                 )
                 androidx.compose.foundation.layout.Spacer(Modifier.height(4.dp))
-                androidx.compose.material3.Icon(t.icon, contentDescription = null, modifier = Modifier.size(22.dp), tint = tint)
+                Box {
+                    androidx.compose.material3.Icon(t.icon, contentDescription = null, modifier = Modifier.size(22.dp), tint = tint)
+                    if (running) Box(
+                        Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-2).dp).size(7.dp)
+                            .background(onAccent, androidx.compose.foundation.shape.CircleShape),
+                    )
+                }
+            }
+        }
+        if (summary.isNotBlank()) {
+            Box(
+                Modifier.weight(1f).fillMaxHeight().clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onStopAll)
+                    .semantics { contentDescription = "Stop all: $summary" },
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(Modifier.size(30.dp).background(onAccent, androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) {
+                    androidx.compose.material3.Icon(Icons.Rounded.Stop, contentDescription = null, modifier = Modifier.size(20.dp), tint = accent)
+                }
             }
         }
     }

@@ -92,6 +92,16 @@ class ScreenshotTest {
         shot("tune_temperament_menu")
     }
 
+    @Test fun notesPlaying() {
+        launch()
+        tab("Tools")
+        val app = ApplicationProvider.getApplicationContext<Application>() as com.resonance.app.ResonanceApp
+        app.session.setHold(true); app.session.notePress(0); app.session.notePress(4); app.session.notePress(7)
+        repeat(20) { compose.mainClock.advanceTimeBy(100); compose.waitForIdle(); Thread.sleep(20) }
+        shot("tools_notes_playing")
+        app.session.stopAll()
+    }
+
     @Test fun customTemperament() {
         launch(TemperamentType.CUSTOM)
         tab("Tools"); tab("Tuning")
