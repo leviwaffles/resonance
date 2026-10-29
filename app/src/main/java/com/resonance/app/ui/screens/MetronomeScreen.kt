@@ -113,9 +113,9 @@ fun MetronomeScreen(vm: MainViewModel, nav: androidx.navigation.NavController) {
         )
         ControlDeck {
             DeckRow {
-                Dropdown("Beats", "${cfg.beats}", (1..12).map { "$it" }, cfg.beats - 1, { session.setBeats(it + 1) }, Modifier.weight(1f))
+                Dropdown("Beats", "${cfg.beats}", (1..12).map { "$it" }, cfg.beats - 1, { session.setBeats(it + 1) }, Modifier.weight(1f), scrub = true)
                 DeckVDivider()
-                Dropdown("Note", "/${cfg.denominator}", DENOMINATORS.map { "/$it" }, DENOMINATORS.indexOf(cfg.denominator), { session.setDenominator(DENOMINATORS[it]) }, Modifier.weight(1f))
+                Dropdown("Note", "/${cfg.denominator}", DENOMINATORS.map { "/$it" }, DENOMINATORS.indexOf(cfg.denominator), { session.setDenominator(DENOMINATORS[it]) }, Modifier.weight(1f), scrub = true)
                 DeckVDivider()
                 Dropdown("Subdivision", cfg.subdivision.label, Subdivision.values().map { it.label }, cfg.subdivision.ordinal, { session.setSubdivision(Subdivision.values()[it]) }, Modifier.weight(1.3f))
             }

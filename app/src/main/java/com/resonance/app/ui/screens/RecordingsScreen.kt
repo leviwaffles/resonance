@@ -115,10 +115,10 @@ fun RecordingsScreen(vm: MainViewModel, nav: NavController) {
             }
             DeckDivider()
             DeckRow {
-                Dropdown("Beats", "${cfg.beats}", (1..12).map { "$it" }, cfg.beats - 1, { session.setBeats(it + 1) }, Modifier.weight(1f))
+                Dropdown("Beats", "${cfg.beats}", (1..12).map { "$it" }, cfg.beats - 1, { session.setBeats(it + 1) }, Modifier.weight(1f), scrub = true)
                 DeckVDivider()
                 Dropdown("Note", "/${cfg.denominator}", listOf(2, 4, 8, 16).map { "/$it" }, listOf(2, 4, 8, 16).indexOf(cfg.denominator),
-                    { session.setDenominator(listOf(2, 4, 8, 16)[it]) }, Modifier.weight(1f))
+                    { session.setDenominator(listOf(2, 4, 8, 16)[it]) }, Modifier.weight(1f), scrub = true)
                 DeckVDivider()
                 val counts = listOf("Off" to 0, "1 bar" to 1, "2 bars" to 2)
                 Dropdown("Count-in", counts.first { it.second == cfg.countInBars }.first, counts.map { it.first }, counts.indexOfFirst { it.second == cfg.countInBars },

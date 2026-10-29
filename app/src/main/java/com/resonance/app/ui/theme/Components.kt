@@ -58,6 +58,18 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.material.icons.rounded.UnfoldMore
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 
 private val Shape8 = RoundedCornerShape(8.dp)
 
@@ -296,17 +308,64 @@ fun Dropdown(
     modifier: Modifier = Modifier,
     actions: List<MenuAction> = emptyList(),
     enabled: Boolean = true,
+    scrub: Boolean = false,
 ) {
     val accent = LocalAccent.current
     val inDeck = LocalInDeck.current
     var open by remember { mutableStateOf(false) }
+    var scrubbing by remember { mutableStateOf(false) }
+    val currentSelected by rememberUpdatedState(selected)
+    val currentOnSelect by rememberUpdatedState(onSelect)
+    val haptics = LocalHapticFeedback.current
+    // With [scrub], a tap still opens the menu, but press-and-hold then sliding up or down steps through the
+    // options (one per [ScrubStep] of travel, up = later in the list), with a tick for each step.
+    val press = if (scrub && enabled && options.isNotEmpty()) Modifier.pointerInput(options.size) {
+        awaitEachGesture {
+            val down = awaitFirstDown()
+            var cancelled = false
+            val up = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                waitForUpOrCancellation().also { if (it == null) cancelled = true }
+            }
+            if (up != null) { up.consume(); open = true; return@awaitEachGesture } // a tap
+            if (cancelled) return@awaitEachGesture
+            scrubbing = true
+            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            val start = currentSelected.coerceAtLeast(0)
+            var shown = start
+            var travel = 0f
+            val step = ScrubStep.toPx()
+            try {
+                while (true) {
+                    val event = awaitPointerEvent()
+                    val c = event.changes.firstOrNull { it.id == down.id } ?: break
+                    if (!c.pressed) { c.consume(); break }
+                    travel += c.previousPosition.y - c.position.y
+                    c.consume()
+                    val next = (start + (travel / step).toInt()).coerceIn(0, options.lastIndex)
+                    if (next != shown) {
+                        shown = next
+                        currentOnSelect(next)
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    }
+                }
+            } finally { scrubbing = false }
+        }
+    }.semantics {
+        role = Role.DropdownList
+        onClick { open = true; true }
+        customActions = listOf(
+            CustomAccessibilityAction("Next") { currentOnSelect((currentSelected + 1).coerceAtMost(options.lastIndex)); true },
+            CustomAccessibilityAction("Previous") { currentOnSelect((currentSelected - 1).coerceAtLeast(0)); true },
+        )
+    } else Modifier.clickable(enabled = enabled, role = Role.DropdownList) { if (options.isEmpty() && actions.size == 1) actions[0].onClick() else open = true }
     val surface = if (inDeck) Modifier
     else Modifier.shadow(1.dp, Shape8, clip = false).background(CardColor, Shape8)
     Box(modifier) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = 48.dp).then(surface).clip(Shape8).alpha(if (enabled) 1f else 0.38f)
+                .then(if (scrubbing) Modifier.border(1.5.dp, accent, Shape8).background(accent.copy(alpha = 0.06f), Shape8) else Modifier)
                 // A menu with a single action (and no values) just runs it.
-                .clickable(enabled = enabled, role = Role.DropdownList) { if (options.isEmpty() && actions.size == 1) actions[0].onClick() else open = true }
+                .then(press)
                 .semantics { contentDescription = "$label: $value" }
                 .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -315,7 +374,7 @@ fun Dropdown(
                 Text(label.uppercase(), style = ResType.fieldLabel, color = InkSecondary, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                 Text(value, style = ResType.value, color = Ink, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
             }
-            Icon(Icons.Rounded.ArrowDropDown, null, tint = accent.copy(alpha = 0.7f))
+            Icon(if (scrubbing) Icons.Rounded.UnfoldMore else Icons.Rounded.ArrowDropDown, null, tint = accent.copy(alpha = if (scrubbing) 1f else 0.7f))
         }
         DropdownMenu(open, { open = false }) {
             options.forEachIndexed { i, o ->
@@ -354,3 +413,6 @@ fun CompactSwitch(label: String, checked: Boolean, onChange: (Boolean) -> Unit, 
         )
     }
 }
+
+/** Finger travel per step when sliding through a [Dropdown] with `scrub`. */
+private val ScrubStep = 28.dp
