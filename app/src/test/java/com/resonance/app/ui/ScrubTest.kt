@@ -74,3 +74,23 @@ class ScrubTapOpensMenuTest : ScrubTest() {
         assertEquals(12, app.session.metronome.value.beats)
     }
 }
+
+class ScrubReferencePitchTest : ScrubTest() {
+    @Test fun slidingStepsReferencePitchByOneHz() {
+        open()
+        compose.onNodeWithContentDescription("Tune").performClick()
+        compose.waitForIdle()
+        holdAndSlide("Reference A4:", -44f * 2 + 10f) // two steps up from 440
+        assertEquals(442.0, app.session.settings.value.a4, 0.0)
+    }
+}
+
+class ScrubTemperamentTest : ScrubTest() {
+    @Test fun slidingMovesThroughTemperaments() {
+        open()
+        compose.onNodeWithContentDescription("Tune").performClick()
+        compose.waitForIdle()
+        holdAndSlide("Temperament:", -44f + 10f) // Equal -> Just major
+        assertEquals(com.resonance.app.audio.TemperamentType.JUST_MAJOR, app.session.settings.value.temperament)
+    }
+}

@@ -332,7 +332,12 @@ fun Dropdown(
     modifier: Modifier = Modifier,
     actions: List<MenuAction> = emptyList(),
     enabled: Boolean = true,
-    scrub: Boolean = false,
+    // Press-and-hold then slide is on for any list with a current value (not action menus or "load" lists).
+    scrub: Boolean = selected >= 0 && options.size >= 2,
+    // The slide can run over its own values, e.g. every Hz from 400 to 480 while the menu lists only presets.
+    scrubOptions: List<String> = options,
+    scrubSelected: Int = selected,
+    onScrub: (Int) -> Unit = onSelect,
 ) {
     val accent = LocalAccent.current
     val inDeck = LocalInDeck.current
@@ -343,12 +348,13 @@ fun Dropdown(
     val drumShown = remember { MutableTransitionState(false) }
     var fieldWidth by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
-    val currentSelected by rememberUpdatedState(selected)
-    val currentOnSelect by rememberUpdatedState(onSelect)
+    val currentSelected by rememberUpdatedState(scrubSelected)
+    val currentOnSelect by rememberUpdatedState(onScrub)
+    val values by rememberUpdatedState(scrubOptions)
     val haptics = LocalHapticFeedback.current
     // With [scrub], a tap still opens the menu, but press-and-hold then sliding up or down rolls the drum through
     // the options (one per [ScrubStep] of travel, up = later in the list), with a tick each time the value changes.
-    val press = if (scrub && enabled && options.isNotEmpty()) Modifier.pointerInput(options.size) {
+    val press = if (scrub && enabled && scrubOptions.size >= 2) Modifier.pointerInput(scrubOptions.size) {
         awaitEachGesture {
             val down = awaitFirstDown()
             var cancelled = false
@@ -372,7 +378,7 @@ fun Dropdown(
                     if (!c.pressed) { c.consume(); break }
                     travel += c.previousPosition.y - c.position.y
                     c.consume()
-                    drum = (start + travel / step).coerceIn(0f, options.lastIndex.toFloat())
+                    drum = (start + travel / step).coerceIn(0f, values.lastIndex.toFloat())
                     val next = drum.roundToInt()
                     if (next != shown) {
                         shown = next
@@ -394,7 +400,7 @@ fun Dropdown(
         role = Role.DropdownList
         onClick { open = true; true }
         customActions = listOf(
-            CustomAccessibilityAction("Next") { currentOnSelect((currentSelected + 1).coerceAtMost(options.lastIndex)); true },
+            CustomAccessibilityAction("Next") { currentOnSelect((currentSelected + 1).coerceAtMost(values.lastIndex)); true },
             CustomAccessibilityAction("Previous") { currentOnSelect((currentSelected - 1).coerceAtLeast(0)); true },
         )
     } else Modifier.clickable(enabled = enabled, role = Role.DropdownList) { if (options.isEmpty() && actions.size == 1) actions[0].onClick() else open = true }
@@ -404,14 +410,15 @@ fun Dropdown(
         if (drumShown.currentState || drumShown.targetState) {
             val drumHeight = ScrubRow * 5
             val lift = with(LocalDensity.current) { (drumHeight + 8.dp).roundToPx() }
-            Popup(alignment = Alignment.TopCenter, offset = IntOffset(0, -lift), properties = PopupProperties(focusable = false, clippingEnabled = false)) {
+            Popup(alignment = Alignment.TopCenter, offset = IntOffset(0, -lift), properties = PopupProperties(focusable = false)) {
                 AnimatedVisibility(
                     drumShown,
                     enter = fadeIn(tween(160)) + scaleIn(tween(200), initialScale = 0.85f, transformOrigin = TransformOrigin(0.5f, 1f)),
                     exit = fadeOut(tween(220)) + scaleOut(tween(220), targetScale = 0.9f, transformOrigin = TransformOrigin(0.5f, 1f)),
                 ) {
-                    val w = with(LocalDensity.current) { fieldWidth.toDp() }.coerceAtLeast(96.dp)
-                    ScrubDrum(options, drum, Modifier.width(w).height(drumHeight))
+                    // At least wide enough for names like "Werckmeister"; the window keeps it on screen.
+                    val w = with(LocalDensity.current) { fieldWidth.toDp() }.coerceAtLeast(176.dp)
+                    ScrubDrum(scrubOptions, drum, Modifier.width(w).height(drumHeight))
                 }
             }
         }
@@ -489,7 +496,7 @@ private fun ScrubDrum(options: List<String>, position: Float, modifier: Modifier
             if (abs(d) > 2.6f) continue
             val f = (1f - abs(d) / 2.8f).coerceIn(0f, 1f)
             Text(
-                options[i], style = ResType.value.copy(fontSize = (15f + 7f * f).sp), maxLines = 1, softWrap = false,
+                options[i], style = ResType.value.copy(fontSize = (14f + 6f * f).sp), maxLines = 1, softWrap = false,
                 color = (if (i == nearest) accent else Ink).copy(alpha = f),
                 modifier = Modifier.offset { IntOffset(0, (-d * rowPx).roundToInt()) }, // later values sit above
             )

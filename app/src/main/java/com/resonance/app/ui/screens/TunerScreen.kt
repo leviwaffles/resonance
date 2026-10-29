@@ -159,6 +159,11 @@ private fun TuningDropdowns(session: PracticeSession, settings: Settings, onOthe
                 MenuAction("1 Hz lower") { session.setA4(settings.a4 - 1) },
                 MenuAction("Other…", onOtherA4),
             ),
+            // Sliding runs through every whole Hz, not just the presets.
+            scrub = true,
+            scrubOptions = (400..480).map { "$it Hz" },
+            scrubSelected = (kotlin.math.round(settings.a4).toInt() - 400).coerceIn(0, 80),
+            onScrub = { session.setA4(400.0 + it) },
         )
         DeckVDivider()
         TransposeDropdown(session, settings, Modifier.weight(1f))
@@ -169,7 +174,7 @@ private fun TuningDropdowns(session: PracticeSession, settings: Settings, onOthe
 fun TemperamentDropdown(session: PracticeSession, settings: Settings, modifier: Modifier = Modifier) {
     Dropdown(
         "Temperament", settings.temperament.short, TemperamentType.values().map { it.label }, settings.temperament.ordinal,
-        { session.setTemperament(TemperamentType.values()[it]) }, modifier,
+        { session.setTemperament(TemperamentType.values()[it]) }, modifier, scrubOptions = TemperamentType.values().map { it.short },
     )
 }
 
@@ -193,6 +198,7 @@ fun TransposeDropdown(session: PracticeSession, settings: Settings, modifier: Mo
     Dropdown(
         "Instrument in", value, TRANSPOSE_PRESETS.map { if (it.second == 0) "C (concert)" else it.first }, preset,
         { session.setTranspose(TRANSPOSE_PRESETS[it].second + 12 * octave) }, modifier,
+        scrub = false, // the presets aren't in any order worth sliding through
         actions = listOf(
             MenuAction("Octave up") { session.setTranspose(settings.transpose + 12) },
             MenuAction("Octave down") { session.setTranspose(settings.transpose - 12) },

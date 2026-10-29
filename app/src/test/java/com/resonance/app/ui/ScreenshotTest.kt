@@ -124,6 +124,20 @@ class ScreenshotTest {
         compose.onNodeWithContentDescription("Beats:", substring = true).performTouchInput { up() }
     }
 
+    @Test fun scrubDrumWide() {
+        launch(TemperamentType.PYTHAGOREAN)
+        tab("Tune")
+        val px = compose.density.density
+        compose.onNodeWithContentDescription("Temperament:", substring = true).performTouchInput {
+            down(center)
+            advanceEventTime(800)
+            moveBy(androidx.compose.ui.geometry.Offset(0f, 0f))
+            repeat(10) { moveBy(androidx.compose.ui.geometry.Offset(0f, -50f * px / 10)) }
+        }
+        shot("tune_scrub_temperament")
+        compose.onNodeWithContentDescription("Temperament:", substring = true).performTouchInput { up() }
+    }
+
     @Test fun customTemperament() {
         launch(TemperamentType.CUSTOM)
         tab("Tools"); tab("Tuning")

@@ -230,7 +230,8 @@ private fun androidx.compose.foundation.layout.ColumnScope.IntervalsTool(session
         DeckRow {
             Dropdown("Interval", INTERVAL_NAMES[semis], INTERVAL_NAMES, semis, { semis = it }, Modifier.weight(1.4f))
             DeckVDivider()
-            Dropdown("Play as", if (harmonic) "Harmonic" else "Melodic", listOf("Melodic (one by one)", "Harmonic (together)"), if (harmonic) 1 else 0, { harmonic = it == 1 }, Modifier.weight(1f))
+            Dropdown("Play as", if (harmonic) "Harmonic" else "Melodic", listOf("Melodic (one by one)", "Harmonic (together)"), if (harmonic) 1 else 0, { harmonic = it == 1 }, Modifier.weight(1f),
+                scrubOptions = listOf("Melodic", "Harmonic"))
         }
         DeckDivider()
         DeckRow {
