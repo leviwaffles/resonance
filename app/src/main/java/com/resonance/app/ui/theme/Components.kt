@@ -58,6 +58,30 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
@@ -314,11 +338,16 @@ fun Dropdown(
     val inDeck = LocalInDeck.current
     var open by remember { mutableStateOf(false) }
     var scrubbing by remember { mutableStateOf(false) }
+    // While sliding, a drum of values floats above the field and follows the finger continuously.
+    var drum by remember { mutableFloatStateOf(0f) }
+    val drumShown = remember { MutableTransitionState(false) }
+    var fieldWidth by remember { mutableIntStateOf(0) }
+    val scope = rememberCoroutineScope()
     val currentSelected by rememberUpdatedState(selected)
     val currentOnSelect by rememberUpdatedState(onSelect)
     val haptics = LocalHapticFeedback.current
-    // With [scrub], a tap still opens the menu, but press-and-hold then sliding up or down steps through the
-    // options (one per [ScrubStep] of travel, up = later in the list), with a tick for each step.
+    // With [scrub], a tap still opens the menu, but press-and-hold then sliding up or down rolls the drum through
+    // the options (one per [ScrubStep] of travel, up = later in the list), with a tick each time the value changes.
     val press = if (scrub && enabled && options.isNotEmpty()) Modifier.pointerInput(options.size) {
         awaitEachGesture {
             val down = awaitFirstDown()
@@ -331,6 +360,8 @@ fun Dropdown(
             scrubbing = true
             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
             val start = currentSelected.coerceAtLeast(0)
+            drum = start.toFloat()
+            drumShown.targetState = true
             var shown = start
             var travel = 0f
             val step = ScrubStep.toPx()
@@ -341,14 +372,23 @@ fun Dropdown(
                     if (!c.pressed) { c.consume(); break }
                     travel += c.previousPosition.y - c.position.y
                     c.consume()
-                    val next = (start + (travel / step).toInt()).coerceIn(0, options.lastIndex)
+                    drum = (start + travel / step).coerceIn(0f, options.lastIndex.toFloat())
+                    val next = drum.roundToInt()
                     if (next != shown) {
                         shown = next
                         currentOnSelect(next)
                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     }
                 }
-            } finally { scrubbing = false }
+            } finally {
+                scrubbing = false
+                // Settle the drum on the chosen value, then let it fade away.
+                val from = drum
+                scope.launch {
+                    animate(from, shown.toFloat(), animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) { v, _ -> drum = v }
+                    drumShown.targetState = false
+                }
+            }
         }
     }.semantics {
         role = Role.DropdownList
@@ -360,7 +400,21 @@ fun Dropdown(
     } else Modifier.clickable(enabled = enabled, role = Role.DropdownList) { if (options.isEmpty() && actions.size == 1) actions[0].onClick() else open = true }
     val surface = if (inDeck) Modifier
     else Modifier.shadow(1.dp, Shape8, clip = false).background(CardColor, Shape8)
-    Box(modifier) {
+    Box(modifier.onSizeChanged { fieldWidth = it.width }) {
+        if (drumShown.currentState || drumShown.targetState) {
+            val drumHeight = ScrubRow * 5
+            val lift = with(LocalDensity.current) { (drumHeight + 8.dp).roundToPx() }
+            Popup(alignment = Alignment.TopCenter, offset = IntOffset(0, -lift), properties = PopupProperties(focusable = false, clippingEnabled = false)) {
+                AnimatedVisibility(
+                    drumShown,
+                    enter = fadeIn(tween(160)) + scaleIn(tween(200), initialScale = 0.85f, transformOrigin = TransformOrigin(0.5f, 1f)),
+                    exit = fadeOut(tween(220)) + scaleOut(tween(220), targetScale = 0.9f, transformOrigin = TransformOrigin(0.5f, 1f)),
+                ) {
+                    val w = with(LocalDensity.current) { fieldWidth.toDp() }.coerceAtLeast(96.dp)
+                    ScrubDrum(options, drum, Modifier.width(w).height(drumHeight))
+                }
+            }
+        }
         Row(
             Modifier.fillMaxWidth().heightIn(min = 48.dp).then(surface).clip(Shape8).alpha(if (enabled) 1f else 0.38f)
                 .then(if (scrubbing) Modifier.border(1.5.dp, accent, Shape8).background(accent.copy(alpha = 0.06f), Shape8) else Modifier)
@@ -414,5 +468,31 @@ fun CompactSwitch(label: String, checked: Boolean, onChange: (Boolean) -> Unit, 
     }
 }
 
-/** Finger travel per step when sliding through a [Dropdown] with `scrub`. */
-private val ScrubStep = 28.dp
+/** Finger travel per value when sliding through a [Dropdown] with `scrub`. */
+private val ScrubStep = 44.dp
+private val ScrubRow = 40.dp
+
+/**
+ * The rolling column of values shown while sliding: [position] is fractional, so it moves smoothly with the
+ * finger; the value nearest the middle is in the accent, and values fade and shrink toward the edges.
+ */
+@Composable
+private fun ScrubDrum(options: List<String>, position: Float, modifier: Modifier) {
+    val accent = LocalAccent.current
+    val shape = RoundedCornerShape(12.dp)
+    Box(modifier.shadow(6.dp, shape).clip(shape).background(CardColor, shape), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxWidth().height(ScrubRow).background(accent.copy(alpha = 0.10f)))
+        val rowPx = with(LocalDensity.current) { ScrubRow.toPx() }
+        val nearest = position.roundToInt()
+        for (i in options.indices) {
+            val d = i - position
+            if (abs(d) > 2.6f) continue
+            val f = (1f - abs(d) / 2.8f).coerceIn(0f, 1f)
+            Text(
+                options[i], style = ResType.value.copy(fontSize = (15f + 7f * f).sp), maxLines = 1, softWrap = false,
+                color = (if (i == nearest) accent else Ink).copy(alpha = f),
+                modifier = Modifier.offset { IntOffset(0, (-d * rowPx).roundToInt()) }, // later values sit above
+            )
+        }
+    }
+}

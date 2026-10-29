@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import com.resonance.app.MainActivity
@@ -108,6 +109,19 @@ class ScreenshotTest {
         launch(TemperamentType.JUST_MAJOR)
         tab("Tools"); tab("Tuning")
         shot("tools_temperament_just")
+    }
+
+    @Test fun scrubDrum() {
+        launch()
+        val px = compose.density.density
+        compose.onNodeWithContentDescription("Beats:", substring = true).performTouchInput {
+            down(center)
+            advanceEventTime(800)
+            moveBy(androidx.compose.ui.geometry.Offset(0f, 0f))
+            repeat(10) { moveBy(androidx.compose.ui.geometry.Offset(0f, -70f * px / 10)) } // finger still down
+        }
+        shot("metronome_scrub_drum")
+        compose.onNodeWithContentDescription("Beats:", substring = true).performTouchInput { up() }
     }
 
     @Test fun customTemperament() {

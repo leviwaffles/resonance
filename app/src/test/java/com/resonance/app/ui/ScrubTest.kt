@@ -51,7 +51,7 @@ abstract class ScrubTest {
 class ScrubBeatsUpTest : ScrubTest() {
     @Test fun slidingUpAddsBeats() {
         open()
-        holdAndSlide("Beats:", -28f * 3 - 6f) // three steps up from 4
+        holdAndSlide("Beats:", -44f * 3 + 10f) // about three steps up from 4
         assertEquals(7, app.session.metronome.value.beats)
     }
 }
@@ -59,7 +59,7 @@ class ScrubBeatsUpTest : ScrubTest() {
 class ScrubNoteDownTest : ScrubTest() {
     @Test fun slidingDownPicksASmallerNoteValue() {
         open()
-        holdAndSlide("Note:", 28f + 6f) // one step down from /4
+        holdAndSlide("Note:", 44f + 4f) // one step down from /4
         assertEquals(2, app.session.metronome.value.denominator)
     }
 }
