@@ -138,6 +138,13 @@ class ScreenshotTest {
         compose.onNodeWithContentDescription("Temperament:", substring = true).performTouchInput { up() }
     }
 
+    @Test fun pickerOpenByTap() {
+        launch()
+        tab("Tune")
+        compose.onNodeWithContentDescription("Reference A4:", substring = true).performClick()
+        shot("tune_picker_reference")
+    }
+
     @Test fun customTemperament() {
         launch(TemperamentType.CUSTOM)
         tab("Tools"); tab("Tuning")

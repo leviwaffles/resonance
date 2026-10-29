@@ -92,6 +92,7 @@ fun MetronomeScreen(vm: MainViewModel, nav: androidx.navigation.NavController) {
             "Setup", if (setups.isEmpty()) "None" else "Load…", setups.map { it.name }, -1,
             { session.applySetup(setups[it]) }, Modifier.widthIn(max = 150.dp),
             actions = listOf(MenuAction("Save current…") { saveDialog = true }, MenuAction("Manage…") { nav.navigate("setups") }),
+            live = false, // rolling past a setup must not load it; tap the one you want
         )
     }) {
         // The dial takes whatever height is left, so everything below stays on screen.
@@ -113,9 +114,9 @@ fun MetronomeScreen(vm: MainViewModel, nav: androidx.navigation.NavController) {
         )
         ControlDeck {
             DeckRow {
-                Dropdown("Beats", "${cfg.beats}", (1..12).map { "$it" }, cfg.beats - 1, { session.setBeats(it + 1) }, Modifier.weight(1f), scrub = true)
+                Dropdown("Beats", "${cfg.beats}", (1..12).map { "$it" }, cfg.beats - 1, { session.setBeats(it + 1) }, Modifier.weight(1f))
                 DeckVDivider()
-                Dropdown("Note", "/${cfg.denominator}", DENOMINATORS.map { "/$it" }, DENOMINATORS.indexOf(cfg.denominator), { session.setDenominator(DENOMINATORS[it]) }, Modifier.weight(1f), scrub = true)
+                Dropdown("Note", "/${cfg.denominator}", DENOMINATORS.map { "/$it" }, DENOMINATORS.indexOf(cfg.denominator), { session.setDenominator(DENOMINATORS[it]) }, Modifier.weight(1f))
                 DeckVDivider()
                 Dropdown("Subdivision", cfg.subdivision.label, Subdivision.values().map { it.label }, cfg.subdivision.ordinal, { session.setSubdivision(Subdivision.values()[it]) }, Modifier.weight(1.3f))
             }

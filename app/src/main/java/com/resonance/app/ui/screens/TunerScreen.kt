@@ -46,7 +46,6 @@ import com.resonance.app.ui.theme.Ink
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.unit.sp
 
-private val A4_PRESETS = listOf(415, 440, 442, 443)
 
 @Composable
 fun TunerScreen(vm: MainViewModel) {
@@ -150,20 +149,11 @@ private fun TuningDropdowns(session: PracticeSession, settings: Settings, onOthe
     }
     DeckDivider()
     DeckRow {
-        val preset = A4_PRESETS.indexOfFirst { settings.a4 == it.toDouble() }
+        // Every whole Hz from 400 to 480 rolls past (flick for big jumps); 440 and typing are one tap away below.
         Dropdown(
-            "Reference A4", "${"%.0f".format(settings.a4)} Hz", A4_PRESETS.map { "$it Hz" }, preset,
-            { session.setA4(A4_PRESETS[it].toDouble()) }, Modifier.weight(1f),
-            actions = listOf(
-                MenuAction("1 Hz higher") { session.setA4(settings.a4 + 1) },
-                MenuAction("1 Hz lower") { session.setA4(settings.a4 - 1) },
-                MenuAction("Other…", onOtherA4),
-            ),
-            // Sliding runs through every whole Hz, not just the presets.
-            scrub = true,
-            scrubOptions = (400..480).map { "$it Hz" },
-            scrubSelected = (kotlin.math.round(settings.a4).toInt() - 400).coerceIn(0, 80),
-            onScrub = { session.setA4(400.0 + it) },
+            "Reference A4", "${"%.0f".format(settings.a4)} Hz", (400..480).map { "$it Hz" },
+            (kotlin.math.round(settings.a4).toInt() - 400).coerceIn(0, 80), { session.setA4(400.0 + it) }, Modifier.weight(1f),
+            actions = listOf(MenuAction("Back to 440 Hz") { session.setA4(440.0) }, MenuAction("Type a pitch…", onOtherA4)),
         )
         DeckVDivider()
         TransposeDropdown(session, settings, Modifier.weight(1f))
@@ -173,8 +163,8 @@ private fun TuningDropdowns(session: PracticeSession, settings: Settings, onOthe
 @Composable
 fun TemperamentDropdown(session: PracticeSession, settings: Settings, modifier: Modifier = Modifier) {
     Dropdown(
-        "Temperament", settings.temperament.short, TemperamentType.values().map { it.label }, settings.temperament.ordinal,
-        { session.setTemperament(TemperamentType.values()[it]) }, modifier, scrubOptions = TemperamentType.values().map { it.short },
+        "Temperament", settings.temperament.short, TemperamentType.values().map { it.short }, settings.temperament.ordinal,
+        { session.setTemperament(TemperamentType.values()[it]) }, modifier,
     )
 }
 
@@ -198,7 +188,6 @@ fun TransposeDropdown(session: PracticeSession, settings: Settings, modifier: Mo
     Dropdown(
         "Instrument in", value, TRANSPOSE_PRESETS.map { if (it.second == 0) "C (concert)" else it.first }, preset,
         { session.setTranspose(TRANSPOSE_PRESETS[it].second + 12 * octave) }, modifier,
-        scrub = false, // the presets aren't in any order worth sliding through
         actions = listOf(
             MenuAction("Octave up") { session.setTranspose(settings.transpose + 12) },
             MenuAction("Octave down") { session.setTranspose(settings.transpose - 12) },

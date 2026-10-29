@@ -58,6 +58,16 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.Spring
@@ -166,11 +176,12 @@ fun HeroText(text: String, modifier: Modifier = Modifier) =
 @Composable
 fun Choice(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, compact: Boolean = false) {
     val accent = LocalAccent.current
+    val source = remember { MutableInteractionSource() }
     val fill = if (selected) Modifier.background(accent, Shape8)
     else Modifier.background(CardColor, Shape8).border(1.dp, InkHairline, Shape8)
     Box(
-        modifier.heightIn(min = 48.dp).clip(Shape8).then(fill)
-            .clickable(role = Role.Button, onClick = onClick)
+        modifier.pressScale(source).heightIn(min = 48.dp).clip(Shape8).then(fill)
+            .clickable(source, LocalIndication.current, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = if (selected) "$label, selected" else label }
             .padding(horizontal = if (compact) 4.dp else 14.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
@@ -189,10 +200,11 @@ fun Segmented(items: List<String>, selected: Int, onSelect: (Int) -> Unit, modif
     ) {
         items.forEachIndexed { i, label ->
             val on = i == selected
+            val source = remember { MutableInteractionSource() }
             Box(
-                Modifier.weight(1f).heightIn(min = 40.dp).clip(RoundedCornerShape(6.dp))
+                Modifier.weight(1f).pressScale(source).heightIn(min = 40.dp).clip(RoundedCornerShape(6.dp))
                     .background(if (on) accent else CardColor, RoundedCornerShape(6.dp))
-                    .clickable(role = Role.Tab) { onSelect(i) }
+                    .clickable(source, LocalIndication.current, role = Role.Tab) { onSelect(i) }
                     .semantics { contentDescription = if (on) "$label, selected" else label },
                 contentAlignment = Alignment.Center,
             ) {
@@ -206,11 +218,12 @@ fun Segmented(items: List<String>, selected: Int, onSelect: (Int) -> Unit, modif
 @Composable
 fun AccentButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null, filled: Boolean = true, enabled: Boolean = true) {
     val accent = LocalAccent.current
+    val source = remember { MutableInteractionSource() }
     val fill = if (filled) Modifier.background(accent, Shape8)
     else Modifier.background(CardColor, Shape8).border(1.dp, accent.copy(alpha = 0.35f), Shape8)
     Box(
-        modifier.heightIn(min = 48.dp).alpha(if (enabled) 1f else 0.4f).clip(Shape8).then(fill)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+        modifier.pressScale(source).heightIn(min = 48.dp).alpha(if (enabled) 1f else 0.4f).clip(Shape8).then(fill)
+            .clickable(source, LocalIndication.current, enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -225,12 +238,13 @@ fun AccentButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifie
 @Composable
 fun IconAction(icon: ImageVector, description: String, onClick: () -> Unit, modifier: Modifier = Modifier, filled: Boolean = false) {
     val accent = LocalAccent.current
+    val source = remember { MutableInteractionSource() }
     val side = if (filled) 56.dp else 48.dp
     val fill = if (filled) Modifier.background(accent, Shape8)
     else Modifier.background(CardColor, Shape8).border(1.dp, InkHairline, Shape8)
     Box(
-        modifier.size(side).clip(Shape8).then(fill)
-            .clickable(role = Role.Button, onClick = onClick)
+        modifier.pressScale(source).size(side).clip(Shape8).then(fill)
+            .clickable(source, LocalIndication.current, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) { Icon(icon, null, Modifier.size(if (filled) 28.dp else 24.dp), tint = if (filled) LocalOnAccent.current else accent) }
@@ -315,12 +329,17 @@ fun ToolColumn(
     }
 }
 
-/** One entry of a [Dropdown] menu that runs an action instead of selecting a value ("Manage…", "Edit voices…"). */
+/** An extra entry under a [Dropdown]'s values that runs an action ("Manage…", "Edit voices…", "Type…"). */
 data class MenuAction(val label: String, val onClick: () -> Unit)
 
 /**
- * Labelled dropdown: a small upper-case label over the current value, opening a menu of [options]
- * ([actions] follow a divider). Inside a [ControlDeck] it is borderless; on its own it is a small card.
+ * Labelled field that opens a scroll picker: a small upper-case label over the current value. Touching it shows
+ * a rolling drum of [options] beside the field straight away.
+ *  - Slide your finger up or down from the field to roll through the values; letting go keeps the one in the middle.
+ *  - Or just tap: the drum stays open, and you can drag or flick it, or tap a value. Tap outside to close.
+ * With [live] the setting follows the drum as it rolls (with a tick per value); otherwise (for example loading a
+ * setup) only the value you finally pick is applied. [actions] appear as buttons under the drum; a field with no
+ * values and a single action just runs it. Inside a [ControlDeck] the field is borderless; on its own it is a card.
  */
 @Composable
 fun Dropdown(
@@ -332,128 +351,165 @@ fun Dropdown(
     modifier: Modifier = Modifier,
     actions: List<MenuAction> = emptyList(),
     enabled: Boolean = true,
-    // Press-and-hold then slide is on for any list with a current value (not action menus or "load" lists).
-    scrub: Boolean = selected >= 0 && options.size >= 2,
-    // The slide can run over its own values, e.g. every Hz from 400 to 480 while the menu lists only presets.
-    scrubOptions: List<String> = options,
-    scrubSelected: Int = selected,
-    onScrub: (Int) -> Unit = onSelect,
+    live: Boolean = true,
 ) {
     val accent = LocalAccent.current
     val inDeck = LocalInDeck.current
-    var open by remember { mutableStateOf(false) }
-    var scrubbing by remember { mutableStateOf(false) }
-    // While sliding, a drum of values floats above the field and follows the finger continuously.
-    var drum by remember { mutableFloatStateOf(0f) }
-    val drumShown = remember { MutableTransitionState(false) }
-    var fieldWidth by remember { mutableIntStateOf(0) }
-    val scope = rememberCoroutineScope()
-    val currentSelected by rememberUpdatedState(scrubSelected)
-    val currentOnSelect by rememberUpdatedState(onScrub)
-    val values by rememberUpdatedState(scrubOptions)
     val haptics = LocalHapticFeedback.current
-    // With [scrub], a tap still opens the menu, but press-and-hold then sliding up or down rolls the drum through
-    // the options (one per [ScrubStep] of travel, up = later in the list), with a tick each time the value changes.
-    val press = if (scrub && enabled && scrubOptions.size >= 2) Modifier.pointerInput(scrubOptions.size) {
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
+    val currentSelected by rememberUpdatedState(selected)
+    val currentOnSelect by rememberUpdatedState(onSelect)
+    val values by rememberUpdatedState(options)
+
+    var open by remember { mutableStateOf(false) }
+    var sliding by remember { mutableStateOf(false) } // finger came straight from the field
+    var pos by remember { mutableFloatStateOf(0f) } // fractional index at the drum's centre
+    var settle by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    val shown = remember { MutableTransitionState(false) }
+    shown.targetState = open
+
+    fun clampPos(p: Float) = p.coerceIn(0f, (values.size - 1).coerceAtLeast(0).toFloat())
+    /** Rolls the drum to [index]; then applies it if not live, and closes if asked. */
+    fun rollTo(index: Int, close: Boolean) {
+        settle?.cancel()
+        settle = scope.launch {
+            animate(pos, index.toFloat(), animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) { v, _ -> pos = v }
+            // Make sure the final value lands even if the roll was too quick to be followed live.
+            if (index in values.indices && index != currentSelected) currentOnSelect(index)
+            if (close) open = false
+        }
+    }
+
+    // Live: follow the value under the centre line, with a tick each time it changes.
+    LaunchedEffect(open) {
+        if (!open) return@LaunchedEffect
+        var first = true
+        androidx.compose.runtime.snapshotFlow { pos.roundToInt() }
+            .distinctUntilChanged()
+            .collect { i ->
+                if (live && i in values.indices && i != currentSelected) currentOnSelect(i)
+                if (!first) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                first = false
+            }
+    }
+
+    val press = if (!enabled) Modifier else Modifier.pointerInput(Unit) {
         awaitEachGesture {
             val down = awaitFirstDown()
-            var cancelled = false
-            val up = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
-                waitForUpOrCancellation().also { if (it == null) cancelled = true }
+            down.consume()
+            if (values.isEmpty()) {
+                // Nothing to roll: run the single action, or show the action buttons.
+                waitForUpOrCancellation()?.consume() ?: return@awaitEachGesture
+                if (actions.size == 1) actions[0].onClick() else open = true
+                return@awaitEachGesture
             }
-            if (up != null) { up.consume(); open = true; return@awaitEachGesture } // a tap
-            if (cancelled) return@awaitEachGesture
-            scrubbing = true
-            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-            val start = currentSelected.coerceAtLeast(0)
-            drum = start.toFloat()
-            drumShown.targetState = true
-            var shown = start
-            var travel = 0f
+            settle?.cancel()
+            val start = currentSelected.coerceIn(0, values.lastIndex)
+            pos = start.toFloat()
+            open = true
+            sliding = true
             val step = ScrubStep.toPx()
-            try {
-                while (true) {
-                    val event = awaitPointerEvent()
-                    val c = event.changes.firstOrNull { it.id == down.id } ?: break
-                    if (!c.pressed) { c.consume(); break }
-                    travel += c.previousPosition.y - c.position.y
-                    c.consume()
-                    drum = (start + travel / step).coerceIn(0f, values.lastIndex.toFloat())
-                    val next = drum.roundToInt()
-                    if (next != shown) {
-                        shown = next
-                        currentOnSelect(next)
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    }
-                }
-            } finally {
-                scrubbing = false
-                // Settle the drum on the chosen value, then let it fade away.
-                val from = drum
-                scope.launch {
-                    animate(from, shown.toFloat(), animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) { v, _ -> drum = v }
-                    drumShown.targetState = false
-                }
+            val slop = viewConfiguration.touchSlop
+            var travel = 0f
+            var dragging = false
+            while (true) {
+                val event = awaitPointerEvent()
+                val c = event.changes.firstOrNull { it.id == down.id } ?: break
+                if (!c.pressed) { c.consume(); break }
+                travel += c.previousPosition.y - c.position.y
+                c.consume()
+                if (!dragging && abs(travel) > slop) dragging = true
+                if (dragging) pos = clampPos(start + (travel - kotlin.math.sign(travel) * slop) / step)
             }
+            sliding = false
+            // A slide picks the value in the middle and closes; a tap leaves the picker open to scroll or tap.
+            if (dragging) rollTo(pos.roundToInt(), close = true)
         }
     }.semantics {
         role = Role.DropdownList
-        onClick { open = true; true }
-        customActions = listOf(
+        onClick { pos = currentSelected.coerceAtLeast(0).toFloat(); open = true; true }
+        if (options.size >= 2) customActions = listOf(
             CustomAccessibilityAction("Next") { currentOnSelect((currentSelected + 1).coerceAtMost(values.lastIndex)); true },
             CustomAccessibilityAction("Previous") { currentOnSelect((currentSelected - 1).coerceAtLeast(0)); true },
         )
-    } else Modifier.clickable(enabled = enabled, role = Role.DropdownList) { if (options.isEmpty() && actions.size == 1) actions[0].onClick() else open = true }
-    val surface = if (inDeck) Modifier
-    else Modifier.shadow(1.dp, Shape8, clip = false).background(CardColor, Shape8)
-    Box(modifier.onSizeChanged { fieldWidth = it.width }) {
-        if (drumShown.currentState || drumShown.targetState) {
-            val drumHeight = ScrubRow * 5
-            val lift = with(LocalDensity.current) { (drumHeight + 8.dp).roundToPx() }
-            Popup(alignment = Alignment.TopCenter, offset = IntOffset(0, -lift), properties = PopupProperties(focusable = false)) {
+    }
+
+    // Open the drum above the field, or below it when the field is near the top of the screen.
+    var fieldWidth by remember { mutableIntStateOf(0) }
+    var fieldHeight by remember { mutableIntStateOf(0) }
+    var fieldTop by remember { mutableFloatStateOf(Float.MAX_VALUE) }
+    val drumHeight = if (options.isEmpty()) 0.dp else ScrubRow * 5
+    val panelHeight = drumHeight + (if (options.isEmpty()) 0.dp else ScrubHint) +
+        (if (actions.isEmpty()) 0.dp else ScrubAction * actions.size + 8.dp)
+    val surface = if (inDeck) Modifier else Modifier.shadow(1.dp, Shape8, clip = false).background(CardColor, Shape8)
+    val highlight by androidx.compose.animation.animateColorAsState(
+        if (open) accent.copy(alpha = 0.08f) else androidx.compose.ui.graphics.Color.Transparent, tween(160), label = "field",
+    )
+    Box(modifier.onSizeChanged { fieldWidth = it.width; fieldHeight = it.height }.onGloballyPositioned { fieldTop = it.positionInWindow().y }) {
+        if (shown.currentState || shown.targetState) {
+            val gap = with(density) { 8.dp.roundToPx() }
+            val panelPx = with(density) { panelHeight.roundToPx() }
+            val above = fieldTop > panelPx + gap * 3
+            Popup(
+                alignment = Alignment.TopCenter,
+                offset = IntOffset(0, if (above) -(panelPx + gap) else fieldHeight + gap),
+                onDismissRequest = { if (!sliding) open = false },
+                properties = PopupProperties(focusable = !sliding),
+            ) {
                 AnimatedVisibility(
-                    drumShown,
-                    enter = fadeIn(tween(160)) + scaleIn(tween(200), initialScale = 0.85f, transformOrigin = TransformOrigin(0.5f, 1f)),
-                    exit = fadeOut(tween(220)) + scaleOut(tween(220), targetScale = 0.9f, transformOrigin = TransformOrigin(0.5f, 1f)),
+                    shown,
+                    enter = fadeIn(tween(160)) + scaleIn(tween(200), initialScale = 0.88f, transformOrigin = TransformOrigin(0.5f, if (above) 1f else 0f)),
+                    exit = fadeOut(tween(200)) + scaleOut(tween(200), targetScale = 0.92f, transformOrigin = TransformOrigin(0.5f, if (above) 1f else 0f)),
                 ) {
-                    // At least wide enough for names like "Werckmeister"; the window keeps it on screen.
-                    val w = with(LocalDensity.current) { fieldWidth.toDp() }.coerceAtLeast(176.dp)
-                    ScrubDrum(scrubOptions, drum, Modifier.width(w).height(drumHeight))
+                    val w = with(density) { fieldWidth.toDp() }.coerceAtLeast(176.dp)
+                    val shape = RoundedCornerShape(12.dp)
+                    Column(Modifier.width(w).shadow(6.dp, shape).clip(shape).background(CardColor, shape)) {
+                        if (options.isNotEmpty()) ScrubDrum(
+                            options, pos, Modifier.fillMaxWidth().height(drumHeight),
+                            onDrag = { dRows -> settle?.cancel(); pos = clampPos(pos + dRows) },
+                            onRelease = { velocityRows -> rollTo(clampPos(pos + velocityRows * 0.3f).roundToInt(), close = false) },
+                            onTap = { i -> if (i == pos.roundToInt()) rollTo(i, close = true) else rollTo(i, close = false) },
+                        )
+                        if (options.isNotEmpty()) Text(
+                            if (sliding) "Let go to choose" else "Drag or tap a value",
+                            style = ResType.caption.copy(fontSize = 11.sp), color = InkSecondary, maxLines = 1, softWrap = false,
+                            overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().height(ScrubHint).wrapContentHeight().padding(horizontal = 8.dp),
+                        )
+                        if (actions.isNotEmpty()) {
+                            if (options.isNotEmpty()) Box(Modifier.fillMaxWidth().height(1.dp).background(InkHairline))
+                            Column(Modifier.padding(vertical = 4.dp)) {
+                                actions.forEach { a ->
+                                    Box(
+                                        Modifier.fillMaxWidth().height(ScrubAction).clickable { open = false; a.onClick() },
+                                        contentAlignment = Alignment.Center,
+                                    ) { Text(a.label, style = ResType.label, color = accent, maxLines = 1) }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
         Row(
             Modifier.fillMaxWidth().heightIn(min = 48.dp).then(surface).clip(Shape8).alpha(if (enabled) 1f else 0.38f)
-                .then(if (scrubbing) Modifier.border(1.5.dp, accent, Shape8).background(accent.copy(alpha = 0.06f), Shape8) else Modifier)
-                // A menu with a single action (and no values) just runs it.
+                .background(highlight, Shape8)
+                .then(if (open) Modifier.border(1.5.dp, accent, Shape8) else Modifier)
                 .then(press)
                 .semantics { contentDescription = "$label: $value" }
-                .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                .padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
                 Text(label.uppercase(), style = ResType.fieldLabel, color = InkSecondary, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                 Text(value, style = ResType.value, color = Ink, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
             }
-            Icon(if (scrubbing) Icons.Rounded.UnfoldMore else Icons.Rounded.ArrowDropDown, null, tint = accent.copy(alpha = if (scrubbing) 1f else 0.7f))
-        }
-        DropdownMenu(open, { open = false }) {
-            options.forEachIndexed { i, o ->
-                DropdownMenuItem(
-                    text = { Text(o, style = ResType.label, color = if (i == selected) accent else Ink, maxLines = 1) },
-                    onClick = { open = false; onSelect(i) },
-                    trailingIcon = if (i == selected) ({ Icon(Icons.Rounded.Check, null, tint = accent) }) else null,
-                )
-            }
-            if (actions.isNotEmpty()) {
-                if (options.isNotEmpty()) HorizontalDivider()
-                actions.forEach { a ->
-                    DropdownMenuItem(text = { Text(a.label, style = ResType.label, color = accent, maxLines = 1) }, onClick = { open = false; a.onClick() })
-                }
-            }
+            if (options.isNotEmpty()) Icon(Icons.Rounded.UnfoldMore, null, Modifier.size(18.dp), tint = accent.copy(alpha = if (open) 1f else 0.55f))
         }
     }
 }
+
 
 /** Switch with a short label, sized for a row of other controls. */
 @Composable
@@ -475,21 +531,63 @@ fun CompactSwitch(label: String, checked: Boolean, onChange: (Boolean) -> Unit, 
     }
 }
 
-/** Finger travel per value when sliding through a [Dropdown] with `scrub`. */
+/** Finger travel per value when sliding from a [Dropdown] field. */
 private val ScrubStep = 44.dp
-private val ScrubRow = 40.dp
+private val ScrubRow = 44.dp // a comfortable tap target per value
+private val ScrubAction = 44.dp
+private val ScrubHint = 26.dp
 
 /**
- * The rolling column of values shown while sliding: [position] is fractional, so it moves smoothly with the
- * finger; the value nearest the middle is in the accent, and values fade and shrink toward the edges.
+ * The rolling column of values: [position] is fractional, so it moves smoothly; the value nearest the middle is
+ * in the accent, and values fade and shrink toward the edges. Dragging it reports movement in rows ([onDrag];
+ * pulling down brings later values to the middle), letting go reports the fling speed in rows per second
+ * ([onRelease]), and a tap reports the value tapped ([onTap]).
  */
 @Composable
-private fun ScrubDrum(options: List<String>, position: Float, modifier: Modifier) {
+private fun ScrubDrum(
+    options: List<String>,
+    position: Float,
+    modifier: Modifier,
+    onDrag: (Float) -> Unit = {},
+    onRelease: (Float) -> Unit = {},
+    onTap: (Int) -> Unit = {},
+) {
     val accent = LocalAccent.current
-    val shape = RoundedCornerShape(12.dp)
-    Box(modifier.shadow(6.dp, shape).clip(shape).background(CardColor, shape), contentAlignment = Alignment.Center) {
+    val rowPx = with(LocalDensity.current) { ScrubRow.toPx() }
+    val drag by rememberUpdatedState(onDrag)
+    val release by rememberUpdatedState(onRelease)
+    val tap by rememberUpdatedState(onTap)
+    val pos by rememberUpdatedState(position)
+    Box(
+        modifier.pointerInput(Unit) {
+            awaitEachGesture {
+                val down = awaitFirstDown()
+                val tracker = androidx.compose.ui.input.pointer.util.VelocityTracker()
+                tracker.addPosition(down.uptimeMillis, down.position)
+                var moved = 0f
+                var dragging = false
+                while (true) {
+                    val e = awaitPointerEvent()
+                    val c = e.changes.firstOrNull { it.id == down.id } ?: break
+                    tracker.addPosition(c.uptimeMillis, c.position)
+                    if (!c.pressed) { c.consume(); break }
+                    val dy = c.position.y - c.previousPosition.y
+                    moved += dy
+                    if (!dragging && abs(moved) > viewConfiguration.touchSlop) dragging = true
+                    if (dragging) drag(dy / rowPx)
+                    c.consume()
+                }
+                if (dragging) release(tracker.calculateVelocity().y / rowPx)
+                else {
+                    // Values sit above the middle for later ones, so a tap at offset y means index pos - y/row.
+                    val i = (pos - (down.position.y - size.height / 2f) / rowPx).roundToInt()
+                    if (i in options.indices) tap(i)
+                }
+            }
+        },
+        contentAlignment = Alignment.Center,
+    ) {
         Box(Modifier.fillMaxWidth().height(ScrubRow).background(accent.copy(alpha = 0.10f)))
-        val rowPx = with(LocalDensity.current) { ScrubRow.toPx() }
         val nearest = position.roundToInt()
         for (i in options.indices) {
             val d = i - position
@@ -502,4 +600,14 @@ private fun ScrubDrum(options: List<String>, position: Float, modifier: Modifier
             )
         }
     }
+}
+
+/** Buttons shrink a little while pressed and spring back, so every tap feels physical. */
+@Composable
+private fun Modifier.pressScale(source: MutableInteractionSource): Modifier {
+    val pressed by source.collectIsPressedAsState()
+    val s by animateFloatAsState(
+        if (pressed) 0.95f else 1f, spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium), label = "press",
+    )
+    return graphicsLayer { scaleX = s; scaleY = s }
 }

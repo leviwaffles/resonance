@@ -51,7 +51,7 @@ abstract class ScrubTest {
 class ScrubBeatsUpTest : ScrubTest() {
     @Test fun slidingUpAddsBeats() {
         open()
-        holdAndSlide("Beats:", -44f * 3 + 10f) // about three steps up from 4
+        holdAndSlide("Beats:", -(44f * 3 + 16f)) // three steps up from 4 (plus the touch slop)
         assertEquals(7, app.session.metronome.value.beats)
     }
 }
@@ -59,19 +59,20 @@ class ScrubBeatsUpTest : ScrubTest() {
 class ScrubNoteDownTest : ScrubTest() {
     @Test fun slidingDownPicksASmallerNoteValue() {
         open()
-        holdAndSlide("Note:", 44f + 4f) // one step down from /4
+        holdAndSlide("Note:", 44f + 16f) // one step down from /4
         assertEquals(2, app.session.metronome.value.denominator)
     }
 }
 
 class ScrubTapOpensMenuTest : ScrubTest() {
-    @Test fun aTapStillOpensTheMenu() {
+    @Test fun aTapOpensThePickerAndATapPicksAValue() {
         open()
-        compose.onNodeWithContentDescription("Beats:", substring = true).performClick()
+        compose.onNodeWithContentDescription("Beats:", substring = true).performClick() // opens the drum, 4 in the middle
         compose.waitForIdle()
-        compose.onNodeWithText("12").performClick()
+        compose.onNodeWithText("6").performClick() // two rows up
+        compose.mainClock.advanceTimeBy(1_000)
         compose.waitForIdle()
-        assertEquals(12, app.session.metronome.value.beats)
+        assertEquals(6, app.session.metronome.value.beats)
     }
 }
 
@@ -80,7 +81,7 @@ class ScrubReferencePitchTest : ScrubTest() {
         open()
         compose.onNodeWithContentDescription("Tune").performClick()
         compose.waitForIdle()
-        holdAndSlide("Reference A4:", -44f * 2 + 10f) // two steps up from 440
+        holdAndSlide("Reference A4:", -(44f * 2 + 16f)) // two steps up from 440
         assertEquals(442.0, app.session.settings.value.a4, 0.0)
     }
 }
@@ -90,7 +91,7 @@ class ScrubTemperamentTest : ScrubTest() {
         open()
         compose.onNodeWithContentDescription("Tune").performClick()
         compose.waitForIdle()
-        holdAndSlide("Temperament:", -44f + 10f) // Equal -> Just major
+        holdAndSlide("Temperament:", -(44f + 16f)) // Equal -> Just major
         assertEquals(com.resonance.app.audio.TemperamentType.JUST_MAJOR, app.session.settings.value.temperament)
     }
 }
