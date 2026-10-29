@@ -45,7 +45,11 @@ data class ToneState(
     val freq: Double? = null,
 )
 
-/** Which pitch classes are sounding: fingers down ([pressed]) and latched by Hold ([latched]). */
+/**
+ * Which notes are sounding: fingers down ([pressed]) and latched by Hold ([latched]). Notes are keys: semitones
+ * above C of the drone's root octave, so 12 is the C an octave up and -1 the B below (swiping round the wheel
+ * past C changes octave).
+ */
 data class NoteState(
     val hold: Boolean = false,
     val pressed: Set<Int> = emptySet(),
@@ -239,19 +243,28 @@ class PracticeSession(
     // ================= notes pad (tone generator + drone in one) =================
     private fun updateNotes(t: (NoteState) -> NoteState) { _notes.value = t(_notes.value) }
 
-    /** A finger went down on a note. With Hold on this toggles the note; otherwise it sounds while held. */
-    fun notePress(pc: Int) {
-        val p = ((pc % 12) + 12) % 12
-        _drone.value = _drone.value.copy(rootPc = p)
+    /**
+     * A finger reached note [key] (see [NoteState]). With Hold on, a tap toggles the note and a swipe ([sweep])
+     * latches every note it crosses; with Hold off the note sounds while the finger is on it.
+     */
+    fun notePress(key: Int, sweep: Boolean = false) {
+        val k = clampKey(key)
+        _drone.value = _drone.value.copy(rootPc = k.mod(12))
         updateNotes { n ->
-            if (n.hold) n.copy(latched = if (p in n.latched) n.latched - p else n.latched + p)
-            else n.copy(pressed = n.pressed + p)
+            if (n.hold) n.copy(latched = if (!sweep && k in n.latched) n.latched - k else n.latched + k)
+            else n.copy(pressed = n.pressed + k)
         }
     }
 
-    fun noteRelease(pc: Int) {
-        val p = ((pc % 12) + 12) % 12
-        updateNotes { it.copy(pressed = it.pressed - p) }
+    fun noteRelease(key: Int) {
+        val k = clampKey(key)
+        updateNotes { it.copy(pressed = it.pressed - k) }
+    }
+
+    /** Keeps swiped-to notes between C1 and C8. */
+    private fun clampKey(key: Int): Int {
+        val c = PitchMath.midiOf(0, _drone.value.rootOctave)
+        return key.coerceIn(24 - c, 108 - c)
     }
 
     /** Turning Hold off releases everything that was latched. */
@@ -292,12 +305,12 @@ class PracticeSession(
         val tuning = s.tuning
         val fine = 2.0.pow(t.fineCents / 1200.0)
         val out = ArrayList<VoiceSpec>()
-        for (pc in n.active) {
-            val rootFreq = tuning.freq(PitchMath.midiOf(pc, d.rootOctave))
+        for (key in n.active) {
+            val rootFreq = tuning.freq(PitchMath.midiOf(0, d.rootOctave) + key)
             d.voices.forEachIndexed { i, v ->
                 if (!v.muted) {
                     val cents = tuning.intervalCents(v.semitones + 12 * v.octave)
-                    out.add(VoiceSpec(pc * 10 + i, rootFreq * 2.0.pow(cents / 1200.0) * fine, v.volume))
+                    out.add(VoiceSpec(key * 10 + i, rootFreq * 2.0.pow(cents / 1200.0) * fine, v.volume))
                 }
             }
         }

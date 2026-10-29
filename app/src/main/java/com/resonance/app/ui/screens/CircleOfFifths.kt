@@ -28,6 +28,10 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.input.pointer.changedToDown
+import kotlin.math.roundToInt
 import androidx.compose.ui.unit.dp
 import com.resonance.app.audio.PitchMath
 import com.resonance.app.ui.theme.Caption
@@ -68,7 +72,7 @@ fun CircleOfFifths(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
     labelOffset: Int = 0,
-    onPress: ((Int) -> Unit)? = null,
+    onPress: ((key: Int, sweep: Boolean) -> Unit)? = null,
     onRelease: ((Int) -> Unit)? = null,
     order: List<Int> = FIFTHS,
     activePcs: Set<Int> = emptySet(),
@@ -84,7 +88,8 @@ fun CircleOfFifths(
     fun name(pc: Int) = pretty(PitchMath.NOTE_NAMES[((pc + labelOffset) % 12 + 12) % 12])
 
     // Square; the caller decides how big (fill the width, or shrink to the height that is left).
-    BoxWithConstraints(modifier.aspectRatio(1f)) {
+    val playable = if (onPress != null) Modifier.playableWheel(order, node, order === CHROMATIC, onPress) { onRelease?.invoke(it) } else Modifier
+    BoxWithConstraints(modifier.aspectRatio(1f).then(playable)) {
         val side = minOf(maxWidth, maxHeight)
         val radius = side / 2 - node / 2 - 2.dp
         val selIdx = selectedPc?.let { order.indexOf(((it % 12) + 12) % 12) }
@@ -127,12 +132,10 @@ fun CircleOfFifths(
                 .background(if (selected) accent else card, CircleShape)
                 .border(1.dp, if (selected) Color.Transparent else hair, CircleShape)
                 .semantics { contentDescription = if (selected) "$label, selected, ${keySignature(pc + labelOffset)}" else label }
-            val interactive = if (onPress != null) base.pointerInput(pc) {
-                detectTapGestures(onPress = {
-                    onSelect(pc); onPress(pc)
-                    tryAwaitRelease()
-                    onRelease?.invoke(pc)
-                })
+            // Playable wheels take touches on the whole ring (see playableWheel); TalkBack still gets a tap per note.
+            val interactive = if (onPress != null) base.semantics {
+                role = Role.Button
+                onClick(label) { onPress(pc, false); onRelease?.invoke(pc); true }
             } else base.clickable(role = Role.Button) { onSelect(pc) }
             androidx.compose.foundation.layout.Box(interactive, contentAlignment = Alignment.Center) {
                 Text(
@@ -150,6 +153,68 @@ fun CircleOfFifths(
                 Caption(keySignature(shown))
                 Caption("rel. minor " + pretty(PitchMath.NOTE_NAMES[(shown + 9) % 12]))
             } else Caption("Pick a note")
+        }
+    }
+}
+
+/** Where one finger is on the wheel: the note slot under it, the note it is sounding, and its octave shift. */
+private class Touch(var index: Int, var key: Int, var octave: Int)
+
+/**
+ * Lets fingers play the wheel: touching a note presses it, sliding onto the next note releases the old one and
+ * presses the new one (as a swipe), and lifting releases it. Each finger is tracked separately. On the chromatic
+ * wheel, sliding clockwise past B onto C goes up an octave, and anticlockwise past C onto B goes down one.
+ */
+private fun Modifier.playableWheel(
+    order: List<Int>,
+    nodeSize: androidx.compose.ui.unit.Dp,
+    wrapOctaves: Boolean,
+    onPress: (key: Int, sweep: Boolean) -> Unit,
+    onRelease: (Int) -> Unit,
+): Modifier = pointerInput(order, wrapOctaves) {
+    val touches = HashMap<androidx.compose.ui.input.pointer.PointerId, Touch>()
+    fun slotAt(p: Offset): Int? {
+        val side = minOf(size.width, size.height).toFloat()
+        val node = nodeSize.toPx()
+        val r = side / 2 - node / 2 - 2.dp.toPx()
+        val dx = p.x - size.width / 2f
+        val dy = p.y - size.height / 2f
+        val dist = kotlin.math.sqrt(dx * dx + dy * dy)
+        // Only the ring of notes plays; the middle and the far corners don't.
+        if (dist < r - node * 0.9f || dist > r + node) return null
+        var deg = Math.toDegrees(kotlin.math.atan2(dy.toDouble(), dx.toDouble())) + 90.0
+        if (deg < 0) deg += 360.0
+        return ((deg / 30.0).roundToInt()) % 12
+    }
+    awaitPointerEventScope {
+        while (true) {
+            val event = awaitPointerEvent()
+            for (c in event.changes) {
+                val t = touches[c.id]
+                if (!c.pressed) {
+                    if (t != null) { onRelease(t.key); touches.remove(c.id) }
+                    continue
+                }
+                val slot = slotAt(c.position) ?: continue
+                if (t == null) {
+                    // A new finger, or one that slid in from the middle.
+                    val key = order[slot]
+                    touches[c.id] = Touch(slot, key, 0)
+                    onPress(key, !c.changedToDown())
+                    c.consume()
+                } else if (slot != t.index) {
+                    if (wrapOctaves) {
+                        val step = (slot - t.index + 12) % 12
+                        if (step in 1..6 && slot < t.index) t.octave++ // clockwise over the top: B -> C
+                        if (step in 7..11 && slot > t.index) t.octave-- // anticlockwise: C -> B
+                    }
+                    val key = order[slot] + 12 * t.octave
+                    onRelease(t.key)
+                    onPress(key, true)
+                    t.index = slot; t.key = key
+                    c.consume()
+                } else c.consume()
+            }
         }
     }
 }

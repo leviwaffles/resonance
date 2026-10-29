@@ -41,6 +41,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -162,7 +164,10 @@ private fun MainScaffold(vm: MainViewModel) {
                         if (sounding) add("tools")
                         if (recording) add("recording")
                     }
-                    BottomBar(nav, active, summary) { session.stopAll() }
+                    // Short breaks (the gap between interval notes, a re-tap) don't make the dots or Stop flicker.
+                    val shownActive = rememberLingering(active) { old, new -> old.containsAll(new) && new.size < old.size }
+                    val shownSummary = rememberLingering(summary) { old, new -> new.isBlank() && old.isNotBlank() }
+                    BottomBar(nav, shownActive, shownSummary) { session.stopAll() }
                 }
             },
         ) { pad ->
@@ -240,10 +245,17 @@ private fun BottomBar(nav: NavHostController, activeTabs: Set<String>, summary: 
                 }
             }
         }
-        if (summary.isNotBlank()) {
+        // Stop slides and fades in when something starts, and out again when everything has stopped.
+        var lastSummary by remember { mutableStateOf(summary) }
+        if (summary.isNotBlank()) lastSummary = summary
+        androidx.compose.animation.AnimatedVisibility(
+            visible = summary.isNotBlank(),
+            enter = androidx.compose.animation.expandHorizontally(tween(220)) + androidx.compose.animation.fadeIn(tween(220)) + androidx.compose.animation.scaleIn(tween(220), initialScale = 0.6f),
+            exit = androidx.compose.animation.shrinkHorizontally(tween(260)) + androidx.compose.animation.fadeOut(tween(200)) + androidx.compose.animation.scaleOut(tween(220), targetScale = 0.6f),
+        ) {
             Box(
-                Modifier.weight(1f).fillMaxHeight().clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onStopAll)
-                    .semantics { contentDescription = "Stop all: $summary" },
+                Modifier.width(72.dp).fillMaxHeight().clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onStopAll)
+                    .semantics { contentDescription = "Stop all: $lastSummary" },
                 contentAlignment = Alignment.Center,
             ) {
                 Box(Modifier.size(32.dp).background(accent, androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) {
@@ -252,4 +264,18 @@ private fun BottomBar(nav: NavHostController, activeTabs: Set<String>, summary: 
             }
         }
     }
+}
+
+/**
+ * [value], except that a change [shouldLinger] approves (something stopping) only shows after [lingerMs];
+ * if the value changes back in the meantime, nothing visible changes at all.
+ */
+@Composable
+private fun <T> rememberLingering(value: T, lingerMs: Long = 700, shouldLinger: (old: T, new: T) -> Boolean): T {
+    var shown by remember { mutableStateOf(value) }
+    LaunchedEffect(value) {
+        if (shouldLinger(shown, value)) kotlinx.coroutines.delay(lingerMs)
+        shown = value
+    }
+    return shown
 }

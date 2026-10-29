@@ -123,12 +123,14 @@ private fun androidx.compose.foundation.layout.ColumnScope.NotesTool(session: Pr
     WheelArea { m ->
         CircleOfFifths(
             selectedPc = null, onSelect = {}, modifier = m, labelOffset = settings.transpose,
-            order = CHROMATIC, activePcs = active,
-            onPress = { session.notePress(it) }, onRelease = { session.noteRelease(it) },
+            order = CHROMATIC, activePcs = active.map { it.mod(12) }.toSet(),
+            onPress = { key, sweep -> session.notePress(key, sweep) }, onRelease = { session.noteRelease(it) },
             center = {
-                val names = active.sorted().joinToString("  ") { pretty(PitchMath.NOTE_NAMES[(it + settings.transpose).mod(12)]) }
+                // Name each sounding note with its octave, since swiping past C moves up or down one.
+                val base = PitchMath.midiOf(0, drone.rootOctave)
+                val names = active.sorted().joinToString("  ") { writtenFull(base + it, settings.transpose) }
                 Text(if (active.isEmpty()) "–" else names, style = ResType.label, color = LocalAccent.current, maxLines = 1, softWrap = false)
-                Caption(if (notes.hold) "Tap to latch" else "Hold to play")
+                Caption(if (notes.hold) "Tap or swipe to latch" else "Touch or swipe to play")
             },
         )
     }

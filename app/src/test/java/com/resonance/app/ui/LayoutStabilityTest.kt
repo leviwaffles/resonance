@@ -73,8 +73,10 @@ class TempoDialStabilityTest : LayoutStabilityTest() {
     @Test fun tempoDialKeepsItsSizeWhileRunning() {
         val app = launch()
         val before = compose.onNodeWithContentDescription("Tempo", substring = true).getBoundsInRoot()
-        app.session.setMetronomeRunning(true)
-        settle(app, "Metronome")
+        // Any running tool brings up Stop; a held tone does it without the metronome's beat animations, which
+        // never let the test runner go idle (its audio thread runs flat out with no real sound device).
+        app.session.playFrequency(440.0)
+        settle(app, "Notes")
         awaitStopAll()
         val after = compose.onNodeWithContentDescription("Tempo", substring = true).getBoundsInRoot()
         assertEquals(before, after)
@@ -82,5 +84,29 @@ class TempoDialStabilityTest : LayoutStabilityTest() {
     }
 
     // Only the dial check runs in this class.
+    override fun noteWheelKeepsItsSizeWhileNotesPlay() {}
+}
+
+/** Stop stays through a short break (like the gap between interval notes) and leaves after a longer one. */
+class StopLingerTest : LayoutStabilityTest() {
+    private fun stopShown() = compose.onAllNodes(androidx.compose.ui.test.hasContentDescription("Stop all", substring = true))
+        .fetchSemanticsNodes().isNotEmpty()
+
+    @Test fun stopStaysThroughShortBreaks() {
+        val app = launch()
+        app.session.playFrequency(440.0)
+        settle(app, "Notes")
+        awaitStopAll()
+        compose.mainClock.autoAdvance = false
+        app.session.stopFrequency()
+        compose.waitUntil(5_000) { app.session.activeSummary.value.isBlank() }
+        compose.mainClock.advanceTimeBy(300)
+        compose.waitForIdle()
+        assertEquals("still shown during a short break", true, stopShown())
+        compose.mainClock.advanceTimeBy(1_200)
+        compose.waitForIdle()
+        assertEquals("gone after a longer break", false, stopShown())
+    }
+
     override fun noteWheelKeepsItsSizeWhileNotesPlay() {}
 }
