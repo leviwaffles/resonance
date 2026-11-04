@@ -83,6 +83,7 @@ fun RecordingsScreen(vm: MainViewModel, nav: NavController) {
     val metroOn by session.metroRunning.collectAsStateWithLifecycle()
     val beat by session.engine.beat.collectAsStateWithLifecycle()
     var bpmDialog by remember { mutableStateOf(false) }
+    var renaming by remember { mutableStateOf<com.resonance.app.data.RecordingMeta?>(null) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         session.refreshMic()
         if (granted) session.startRecording(include)
@@ -135,13 +136,19 @@ fun RecordingsScreen(vm: MainViewModel, nav: NavController) {
             if (list.isEmpty()) item { Caption("No recordings yet. Record a take and review your intonation afterwards.") }
             items(list, key = { it.id }) { r ->
                 ResCard(onClick = { nav.navigate("recording/${r.id}") }) {
-                    Text(r.name, style = ResType.label)
-                    Caption(fmt(r.durationMs) + " · " + java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(java.util.Date(r.createdAt)))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(r.name, style = ResType.label)
+                            Caption(fmt(r.durationMs) + " · " + java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(java.util.Date(r.createdAt)))
+                        }
+                        IconAction(Icons.Rounded.Edit, "Rename ${r.name}", { renaming = r })
+                    }
                 }
             }
         }
     }
     if (bpmDialog) NumberDialog("Tempo (20\u2013300 BPM)", "${cfg.bpm}", { bpmDialog = false }) { session.setBpm(it.toInt()); bpmDialog = false }
+    renaming?.let { r -> NameDialog("Rename recording", r.name, "Save", { renaming = null }) { vm.renameRecording(r.id, it); renaming = null } }
 }
 
 @Composable
@@ -238,7 +245,7 @@ fun RecordingDetailScreen(vm: MainViewModel, nav: NavController, id: String) {
             }
         }
     }
-    if (exporting) ExportDialog(meta, session.recordingsRepo.fileOf(meta)) { exporting = false }
+    if (exporting) ExportDialog(meta, session.recordingsRepo.fileOf(meta), onRename = { vm.renameRecording(meta.id, it) }) { exporting = false }
     if (rename) NameDialog("Rename recording", meta.name, "Save", { rename = false }) { vm.renameRecording(meta.id, it); rename = false }
     if (confirmDelete) androidx.compose.material3.AlertDialog(
         onDismissRequest = { confirmDelete = false },
@@ -253,10 +260,18 @@ fun RecordingDetailScreen(vm: MainViewModel, nav: NavController, id: String) {
  * stops if the dialog is closed.
  */
 @Composable
-private fun ExportDialog(meta: com.resonance.app.data.RecordingMeta, source: java.io.File, onDismiss: () -> Unit) {
+private fun ExportDialog(
+    meta: com.resonance.app.data.RecordingMeta,
+    source: java.io.File,
+    onRename: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
     val ctx = LocalContext.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var format by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(ExportFormat.MP3) }
+    // The saved or shared file can get its own name; optionally the take in the app is renamed to match.
+    var fileName by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(meta.name) }
+    var renameTake by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var progress by remember { mutableStateOf<Float?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
     var job by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
@@ -276,7 +291,9 @@ private fun ExportDialog(meta: com.resonance.app.data.RecordingMeta, source: jav
             message = null
             progress = 0f
             try {
-                val file = RecordingExport.encode(ctx, source, meta.name, format) { progress = it }
+                val name = fileName.trim().ifBlank { meta.name }
+                if (renameTake && name != meta.name) onRename(name)
+                val file = RecordingExport.encode(ctx, source, name, format) { progress = it }
                 if (share) {
                     val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".fileprovider", file)
                     val send = Intent(Intent.ACTION_SEND).setType(format.mime).putExtra(Intent.EXTRA_STREAM, uri)
@@ -305,6 +322,11 @@ private fun ExportDialog(meta: com.resonance.app.data.RecordingMeta, source: jav
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 com.resonance.app.ui.theme.Segmented(ExportFormat.values().map { it.label }, format.ordinal, { if (!busy) format = ExportFormat.values()[it] })
+                androidx.compose.material3.OutlinedTextField(
+                    fileName, { fileName = it }, enabled = !busy, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                    label = { Text("File name") }, suffix = { Text(".${format.ext}") },
+                )
+                com.resonance.app.ui.theme.CompactSwitch("Rename the take too", renameTake, { if (!busy) renameTake = it })
                 Caption("${format.detail} · about ${"%.1f".format(sizeMb.coerceAtLeast(0.1))} MB")
                 val p = progress
                 if (p != null) {
