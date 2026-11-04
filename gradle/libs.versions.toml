@@ -12,6 +12,7 @@ coroutines = "1.8.1"
 junit = "4.13.2"
 robolectric = "4.17"
 androidxTestCore = "1.6.1"
+jump3r = "1.0.5"
 
 [libraries]
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "coreKtx" }
@@ -30,6 +31,7 @@ compose-icons-extended = { module = "androidx.compose.material:material-icons-ex
 compose-foundation = { module = "androidx.compose.foundation:foundation" }
 kotlinx-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
 junit = { module = "junit:junit", version.ref = "junit" }
+jump3r = { module = "de.sciss:jump3r", version.ref = "jump3r" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 androidx-test-core = { module = "androidx.test:core", version.ref = "androidxTestCore" }
 compose-ui-test-junit4 = { module = "androidx.compose.ui:ui-test-junit4" }

@@ -35,7 +35,9 @@ fun AboutScreen() {
                 "AndroidX (Core, Activity, Lifecycle, Navigation, DataStore, Media), Jetpack Compose and Material 3, " +
                     "Kotlin and kotlinx.coroutines are licensed under the Apache License 2.0. " +
                     "The YIN pitch detector follows de Cheveigne and Kawahara (2002). " +
-                    "IBM Plex Mono is copyright 2017 IBM Corp., licensed under the SIL Open Font License 1.1 (full text bundled in assets/licenses).",
+                    "IBM Plex Mono is copyright 2017 IBM Corp., licensed under the SIL Open Font License 1.1. " +
+                    "MP3 export uses jump3r (de.sciss:jump3r 1.0.5), a Java port of the LAME encoder, licensed under the GNU LGPL 2.1; " +
+                    "its source is at github.com/Sciss/jump3r. Full license texts are bundled in assets/licenses.",
             )
         }
     }

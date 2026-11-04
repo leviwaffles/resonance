@@ -14,8 +14,8 @@ android {
         applicationId = "com.resonance.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 10
-        versionName = "1.7.0"
+        versionCode = 11
+        versionName = "1.8.0"
     }
 
     // Signing: every app's key lives in ~/.android/keys/ on this PC; Resonance.properties there names
@@ -79,6 +79,7 @@ dependencies {
     implementation(libs.compose.material3)
     implementation(libs.compose.icons.extended)
     implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.jump3r) // MP3 export (pure-Java LAME, LGPL 2.1)
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)

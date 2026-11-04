@@ -37,6 +37,10 @@ import com.resonance.app.audio.PitchAnalysis
 import com.resonance.app.audio.RecordingPlayer
 import com.resonance.app.audio.ResonanceEngine
 import com.resonance.app.audio.WavReader
+import com.resonance.app.data.ExportFormat
+import com.resonance.app.data.RecordingExport
+import androidx.compose.material.icons.rounded.Download
+import kotlinx.coroutines.launch
 import com.resonance.app.ui.theme.AccentButton
 import com.resonance.app.ui.theme.Caption
 import com.resonance.app.ui.theme.Choice
@@ -157,6 +161,7 @@ fun RecordingDetailScreen(vm: MainViewModel, nav: NavController, id: String) {
     var loop by remember { mutableStateOf<Pair<Float, Float>?>(null) }
     var rename by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var exporting by remember { mutableStateOf(false) }
 
     DisposableEffect(Unit) { onDispose { player.release() } }
     LaunchedEffect(meta?.id) {
@@ -227,20 +232,106 @@ fun RecordingDetailScreen(vm: MainViewModel, nav: NavController, id: String) {
         ResCard {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                 IconAction(Icons.Rounded.Edit, "Rename", { rename = true })
-                IconAction(Icons.Rounded.Share, "Share", {
-                    val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".fileprovider", session.recordingsRepo.fileOf(meta))
-                    val send = Intent(Intent.ACTION_SEND).setType("audio/wav").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    ctx.startActivity(Intent.createChooser(send, "Share recording"))
-                })
+                IconAction(Icons.Rounded.Download, "Save to phone as WAV, MP3 or M4A", { exporting = true })
+                IconAction(Icons.Rounded.Share, "Share as WAV, MP3 or M4A", { exporting = true })
                 IconAction(Icons.Rounded.Delete, "Delete", { confirmDelete = true })
             }
         }
     }
+    if (exporting) ExportDialog(meta, session.recordingsRepo.fileOf(meta)) { exporting = false }
     if (rename) NameDialog("Rename recording", meta.name, "Save", { rename = false }) { vm.renameRecording(meta.id, it); rename = false }
     if (confirmDelete) androidx.compose.material3.AlertDialog(
         onDismissRequest = { confirmDelete = false },
         title = { Text("Delete this recording?", style = ResType.label) },
         confirmButton = { androidx.compose.material3.TextButton({ player.release(); vm.deleteRecording(meta); confirmDelete = false; nav.popBackStack() }) { Text("Delete", color = com.resonance.app.ui.theme.LocalAccent.current) } },
         dismissButton = { androidx.compose.material3.TextButton({ confirmDelete = false }) { Text("Cancel", color = com.resonance.app.ui.theme.LocalAccent.current) } },
+    )
+}
+
+/**
+ * Save a take to the phone (Downloads/Resonance) or share it, as WAV, MP3 or M4A. Encoding shows progress and
+ * stops if the dialog is closed.
+ */
+@Composable
+private fun ExportDialog(meta: com.resonance.app.data.RecordingMeta, source: java.io.File, onDismiss: () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var format by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(ExportFormat.MP3) }
+    var progress by remember { mutableStateOf<Float?>(null) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var job by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    var pending by remember { mutableStateOf<java.io.File?>(null) }
+    // Android 8-9 can't write to Downloads without a permission, so the user picks the place instead.
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("audio/*")) { uri ->
+        val file = pending ?: return@rememberLauncherForActivityResult
+        if (uri != null) message = runCatching { RecordingExport.copyTo(ctx, file, uri); "Saved ${file.name}" }
+            .getOrElse { "Couldn’t save: ${it.message}" }
+        pending = null
+    }
+    val minutes = meta.durationMs / 60_000.0
+    val sizeMb = minutes * when (format) { ExportFormat.WAV -> 5.76; ExportFormat.MP3 -> 1.2; ExportFormat.M4A -> 0.96 }
+
+    fun run(share: Boolean) {
+        job = scope.launch {
+            message = null
+            progress = 0f
+            try {
+                val file = RecordingExport.encode(ctx, source, meta.name, format) { progress = it }
+                if (share) {
+                    val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".fileprovider", file)
+                    val send = Intent(Intent.ACTION_SEND).setType(format.mime).putExtra(Intent.EXTRA_STREAM, uri)
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    ctx.startActivity(Intent.createChooser(send, "Share recording"))
+                    onDismiss()
+                } else {
+                    val saved = withContext(Dispatchers.IO) { RecordingExport.saveToDownloads(ctx, file, format) }
+                    if (saved != null) message = "Saved to Downloads/Resonance/${file.name}"
+                    else { pending = file; picker.launch(file.name) }
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                message = "Couldn’t export: ${e.message ?: e.javaClass.simpleName}"
+            } finally {
+                progress = null
+            }
+        }
+    }
+
+    val busy = progress != null
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = { job?.cancel(); onDismiss() },
+        title = { Text("Save or share", style = ResType.label) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                com.resonance.app.ui.theme.Segmented(ExportFormat.values().map { it.label }, format.ordinal, { if (!busy) format = ExportFormat.values()[it] })
+                Caption("${format.detail} · about ${"%.1f".format(sizeMb.coerceAtLeast(0.1))} MB")
+                val p = progress
+                if (p != null) {
+                    androidx.compose.material3.LinearProgressIndicator(
+                        progress = { p }, modifier = Modifier.fillMaxWidth(),
+                        color = com.resonance.app.ui.theme.LocalAccent.current,
+                        trackColor = com.resonance.app.ui.theme.LocalAccent.current.copy(alpha = 0.16f),
+                    )
+                    Caption("Converting… ${(p * 100).toInt()}%")
+                }
+                message?.let { Text(it, style = ResType.caption) }
+            }
+        },
+        confirmButton = {
+            Row {
+                androidx.compose.material3.TextButton({ run(share = true) }, enabled = !busy) {
+                    Text("Share", color = com.resonance.app.ui.theme.LocalAccent.current)
+                }
+                androidx.compose.material3.TextButton({ run(share = false) }, enabled = !busy) {
+                    Text("Save to phone", color = com.resonance.app.ui.theme.LocalAccent.current)
+                }
+            }
+        },
+        dismissButton = {
+            androidx.compose.material3.TextButton({ job?.cancel(); onDismiss() }) {
+                Text(if (busy) "Cancel" else "Close", color = com.resonance.app.ui.theme.LocalAccent.current)
+            }
+        },
     )
 }
