@@ -31,6 +31,9 @@ data class Settings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     /** Use Themed Launcher's accent color when it is installed, instead of [accentIndex]. */
     val matchLauncher: Boolean = true,
+    /** Byron's colors: a bright color per part of the app, replacing the accent when on. */
+    val byron: Boolean = false,
+    val byronColors: Map<ColorPart, Int> = ByronColors.defaults,
 ) {
     val tuning: Tuning = Tuning(a4, temperament, key, custom)
 }

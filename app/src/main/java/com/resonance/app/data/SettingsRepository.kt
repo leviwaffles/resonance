@@ -42,6 +42,8 @@ class SettingsRepository(private val context: Context) {
         val onboarded = booleanPreferencesKey("onboarded")
         val theme = stringPreferencesKey("theme")
         val launcher = booleanPreferencesKey("match_launcher")
+        val byron = booleanPreferencesKey("byron")
+        val byronColors = stringPreferencesKey("byron_colors")
     }
 
     private inline fun <reified T : Enum<T>> String?.toEnum(default: T): T =
@@ -69,6 +71,8 @@ class SettingsRepository(private val context: Context) {
             onboardingDone = this[K.onboarded] ?: d.onboardingDone,
             themeMode = this[K.theme].toEnum(d.themeMode),
             matchLauncher = this[K.launcher] ?: d.matchLauncher,
+            byron = this[K.byron] ?: d.byron,
+            byronColors = ByronColors.decode(this[K.byronColors]),
         )
     }
 
@@ -92,6 +96,8 @@ class SettingsRepository(private val context: Context) {
         this[K.onboarded] = s.onboardingDone
         this[K.theme] = s.themeMode.name
         this[K.launcher] = s.matchLauncher
+        this[K.byron] = s.byron
+        this[K.byronColors] = ByronColors.encode(s.byronColors)
     }
 
     val settings: Flow<Settings> = store.data.map { it.toSettings() }.catch { emit(Settings()) }

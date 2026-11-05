@@ -34,10 +34,10 @@ class ScreenshotTest {
 
     private val out = File(System.getProperty("screenshotDir") ?: "build/screenshots")
 
-    private fun launch(temperament: TemperamentType = TemperamentType.EQUAL, dark: Boolean = false) {
+    private fun launch(temperament: TemperamentType = TemperamentType.EQUAL, dark: Boolean = false, byron: Boolean = false) {
         assumeTrue(System.getProperty("screenshots") == "true")
         val app = ApplicationProvider.getApplicationContext<Application>()
-        runBlocking { SettingsRepository(app).update { it.copy(onboardingDone = true, temperament = temperament, themeMode = if (dark) com.resonance.app.data.ThemeMode.DARK else com.resonance.app.data.ThemeMode.LIGHT) } }
+        runBlocking { SettingsRepository(app).update { it.copy(onboardingDone = true, byron = byron, temperament = temperament, themeMode = if (dark) com.resonance.app.data.ThemeMode.DARK else com.resonance.app.data.ThemeMode.LIGHT) } }
         ActivityScenario.launch(MainActivity::class.java)
         compose.waitForIdle()
     }
@@ -71,8 +71,8 @@ class ScreenshotTest {
         File(out, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
-    private fun allTools(prefix: String, dark: Boolean = false) {
-        launch(dark = dark)
+    private fun allTools(prefix: String, dark: Boolean = false, byron: Boolean = false) {
+        launch(dark = dark, byron = byron)
         shot("${prefix}metronome")
         tab("Tune"); shot("${prefix}tune")
         tab("Tools"); shot("${prefix}tools_notes")
@@ -82,6 +82,19 @@ class ScreenshotTest {
     }
 
     @Test fun phone() = allTools("")
+
+    @Test fun byronPhone() = allTools("byron_", byron = true)
+
+    @Test fun byronDark() = allTools("byron_dark_", dark = true, byron = true)
+
+    @Test fun byronScreen() {
+        launch(byron = true)
+        tab("Settings"); shot("byron_settings")
+        compose.onNodeWithContentDescription("Byron’s colors").performClick(); compose.waitForIdle()
+        shot("byron_screen")
+        compose.onNodeWithContentDescription("Metronome, color", substring = true).performClick()
+        shot("byron_picker")
+    }
 
     @Test fun darkPhone() = allTools("dark_", dark = true)
 

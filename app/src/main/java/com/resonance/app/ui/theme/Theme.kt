@@ -24,6 +24,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.resonance.app.R
+import com.resonance.app.data.ColorPart
 import com.resonance.app.data.ThemeMode
 
 val PaperLight = Color(0xFFFCFBF4)
@@ -127,12 +128,22 @@ object ResType {
 private val Shape8 = RoundedCornerShape(8.dp)
 
 @Composable
-fun ResonanceTheme(accentIndex: Int, mode: ThemeMode = ThemeMode.SYSTEM, launcherAccent: Color? = null, content: @Composable () -> Unit) {
+fun ResonanceTheme(
+    accentIndex: Int,
+    mode: ThemeMode = ThemeMode.SYSTEM,
+    launcherAccent: Color? = null,
+    byronColors: Map<ColorPart, Int>? = null,
+    content: @Composable () -> Unit,
+) {
     val dark = isDark(mode)
     val bg = if (dark) PaperDark else PaperLight
     val ink = if (dark) PaperLight else InkLight
-    // Themed Launcher's accent wins when "Match launcher accent" is on and the launcher answers.
-    val accent = launcherAccent?.let { if (dark) accentForDark(it) else it } ?: shownAccent(accentIndex, dark)
+    val parts = remember(byronColors, dark) {
+        byronColors?.mapValues { (_, c) -> Color(c).let { if (dark) accentForDark(it) else it } }
+    }
+    // Byron's colors win when on; then Themed Launcher's accent when "Match launcher accent" is on and it answers.
+    val accent = parts?.get(ColorPart.APP)
+        ?: launcherAccent?.let { if (dark) accentForDark(it) else it } ?: shownAccent(accentIndex, dark)
     val onAccent = onAccentFor(accent)
     // House style: plain white cards on cream (#1C1C19 on the dark background); accent only on active things.
     val card = if (dark) CardDark else Color.White
@@ -161,7 +172,7 @@ fun ResonanceTheme(accentIndex: Int, mode: ThemeMode = ThemeMode.SYSTEM, launche
     )
     CompositionLocalProvider(
         LocalAccent provides accent, LocalOnAccent provides onAccent, LocalPaper provides bg,
-        LocalInk provides ink, LocalCardColor provides card, LocalDark provides dark,
+        LocalInk provides ink, LocalCardColor provides card, LocalDark provides dark, LocalPartColors provides parts,
     ) {
         MaterialTheme(
             colorScheme = scheme,
@@ -175,3 +186,26 @@ fun ResonanceTheme(accentIndex: Int, mode: ThemeMode = ThemeMode.SYSTEM, launche
 @Composable
 @ReadOnlyComposable
 fun accent(): Color = LocalAccent.current
+
+/** Byron's colors for each part as drawn (already lightened for dark mode); null when they're off. */
+val LocalPartColors = compositionLocalOf<Map<ColorPart, Color>?> { null }
+
+/** The color [part] is drawn in: its Byron color when those are on, otherwise the app accent. */
+@Composable
+@ReadOnlyComposable
+fun partColor(part: ColorPart): Color = LocalPartColors.current?.get(part) ?: LocalAccent.current
+
+/** Draws [content] with [part]'s Byron color as the accent; changes nothing when Byron's colors are off. */
+@Composable
+fun PartAccent(part: ColorPart, content: @Composable () -> Unit) {
+    val color = LocalPartColors.current?.get(part)
+    if (color == null) { content(); return }
+    val on = onAccentFor(color)
+    val scheme = MaterialTheme.colorScheme.copy(
+        primary = color, onPrimary = on, secondary = color, onSecondary = on,
+        primaryContainer = color, onPrimaryContainer = on,
+    )
+    CompositionLocalProvider(LocalAccent provides color, LocalOnAccent provides on) {
+        MaterialTheme(colorScheme = scheme, typography = MaterialTheme.typography, shapes = MaterialTheme.shapes, content = content)
+    }
+}

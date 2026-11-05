@@ -95,7 +95,16 @@ fun SettingsScreen(vm: MainViewModel, nav: NavController) {
             ) { v -> session.updateSettings { it.copy(matchLauncher = v) } }
             Text("Accent color", style = ResType.label)
             AccentSwatches(s.accentIndex) { session.setAccent(it) }
-            if (s.matchLauncher && launcher != null) Caption("Turn off Match launcher accent to use a color from this list.")
+            if (s.byron) Caption("Byron’s colors are on, so they're used instead of this accent.")
+            else if (s.matchLauncher && launcher != null) Caption("Turn off Match launcher accent to use a color from this list.")
+        }
+        ResCard(onClick = { nav.navigate("byron") }) {
+            SectionHeader("Byron’s colors")
+            val dark = com.resonance.app.ui.theme.LocalDark.current
+            PaletteStrip(s.byronColors.values.map { c ->
+                androidx.compose.ui.graphics.Color(c).let { if (dark) com.resonance.app.ui.theme.accentForDark(it) else it }
+            })
+            Caption(if (s.byron) "On: a bright color for each part of the app." else "Off. Tap to pick a bright color for each part of the app.")
         }
         ResCard {
             Text("Tuning", style = ResType.label)

@@ -61,7 +61,11 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.resonance.app.MainViewModel
+import com.resonance.app.data.ColorPart
 import com.resonance.app.ui.screens.AboutScreen
+import com.resonance.app.ui.screens.ByronColorsScreen
+import com.resonance.app.ui.theme.PartAccent
+import com.resonance.app.ui.theme.partColor
 import com.resonance.app.ui.screens.MetronomeScreen
 import com.resonance.app.ui.screens.OnboardingScreen
 import com.resonance.app.ui.screens.RecordingDetailScreen
@@ -116,7 +120,11 @@ fun AppRoot(vm: MainViewModel) {
         onDispose { }
     }
 
-    ResonanceTheme(settings.accentIndex, settings.themeMode, launcherAccent = if (settings.matchLauncher) launcher else null) {
+    ResonanceTheme(
+        settings.accentIndex, settings.themeMode,
+        launcherAccent = if (settings.matchLauncher) launcher else null,
+        byronColors = if (settings.byron) settings.byronColors else null,
+    ) {
         Box(Modifier.fillMaxSize().background(Paper)) {
             when {
                 !loaded -> {}
@@ -139,7 +147,7 @@ private fun MainScaffold(vm: MainViewModel) {
     val tuner by session.tunerRunning.collectAsStateWithLifecycle()
     val metroOn by session.metroRunning.collectAsStateWithLifecycle()
     val beat by session.engine.beat.collectAsStateWithLifecycle()
-    val accent = LocalAccent.current
+    val accent = partColor(ColorPart.PULSE)
     val reduce = rememberReduceMotion()
     val view = LocalView.current
     val pulse = remember { Animatable(0f) }
@@ -167,7 +175,7 @@ private fun MainScaffold(vm: MainViewModel) {
                     // Short breaks (the gap between interval notes, a re-tap) don't make the dots or Stop flicker.
                     val shownActive = rememberLingering(active) { old, new -> old.containsAll(new) && new.size < old.size }
                     val shownSummary = rememberLingering(summary) { old, new -> new.isBlank() && old.isNotBlank() }
-                    BottomBar(nav, shownActive, shownSummary) { session.stopAll() }
+                    PartAccent(ColorPart.BAR) { BottomBar(nav, shownActive, shownSummary) { session.stopAll() } }
                 }
             },
         ) { pad ->
@@ -176,18 +184,19 @@ private fun MainScaffold(vm: MainViewModel) {
                 enterTransition = { fadeIn(tween(200)) }, exitTransition = { fadeOut(tween(150)) },
                 popEnterTransition = { fadeIn(tween(200)) }, popExitTransition = { fadeOut(tween(150)) },
             ) {
-                composable("tune") { TunerScreen(vm) }
-                composable("metronome") { MetronomeScreen(vm, nav) }
+                composable("tune") { PartAccent(ColorPart.TUNER) { TunerScreen(vm) } }
+                composable("metronome") { PartAccent(ColorPart.METRONOME) { MetronomeScreen(vm, nav) } }
                 composable("tools/{tab}", listOf(navArgument("tab") { type = NavType.IntType })) {
-                    ToolsScreen(vm, it.arguments?.getInt("tab") ?: 0)
+                    PartAccent(ColorPart.TOOLS) { ToolsScreen(vm, it.arguments?.getInt("tab") ?: 0) }
                 }
-                composable("recordings") { RecordingsScreen(vm, nav) }
+                composable("recordings") { PartAccent(ColorPart.RECORDINGS) { RecordingsScreen(vm, nav) } }
                 composable("recording/{id}", listOf(navArgument("id") { type = NavType.StringType })) {
-                    RecordingDetailScreen(vm, nav, it.arguments?.getString("id") ?: "")
+                    PartAccent(ColorPart.RECORDINGS) { RecordingDetailScreen(vm, nav, it.arguments?.getString("id") ?: "") }
                 }
                 composable("settings") { SettingsScreen(vm, nav) }
                 composable("setups") { SetupsScreen(vm, nav) }
                 composable("about") { AboutScreen() }
+                composable("byron") { ByronColorsScreen(vm) }
             }
         }
         // Non-interactive beat pulse overlay.
@@ -214,7 +223,7 @@ private fun BottomBar(nav: NavHostController, activeTabs: Set<String>, summary: 
     ) {
         TABS.forEach { t ->
             val selected = route.startsWith(t.match) || (t.match == "metronome" && route == "setups") ||
-                (t.match == "settings" && route == "about")
+                (t.match == "settings" && (route == "about" || route == "byron"))
             val running = t.match in activeTabs
             val tint = if (selected) accent else InkSecondary
             Column(
