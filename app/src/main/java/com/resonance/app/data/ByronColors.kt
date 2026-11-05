@@ -5,12 +5,12 @@ package com.resonance.app.data
  * they replace the single accent (and the launcher match).
  */
 enum class ColorPart(val label: String, val detail: String, val default: Int) {
-    APP("Buttons and switches", "Settings, dialogs and anything not listed below", 0xFF2F6BFF.toInt()),
+    APP("Settings and the rest", "Settings tab, dialogs and anything not listed below", 0xFF2F6BFF.toInt()),
     METRONOME("Metronome", "Dial, beats and tempo", 0xFFFF7A1A.toInt()),
     TUNER("Tuner", "Meter, note and pickers", 0xFF1DB954.toInt()),
     TOOLS("Drones and ear training", "Note wheel, intervals and tuning", 0xFF8E3BFF.toInt()),
     RECORDINGS("Recordings", "Takes, waveform and export", 0xFFFF3B3B.toInt()),
-    BAR("Bottom bar", "Selected tab, playing dots and Stop", 0xFFFF2DB4.toInt()),
+    BAR("Stop button", "The Stop-all button in the bottom bar", 0xFFFF2DB4.toInt()),
     PULSE("Beat flash", "The screen pulse on each beat", 0xFFFFB300.toInt()),
 }
 

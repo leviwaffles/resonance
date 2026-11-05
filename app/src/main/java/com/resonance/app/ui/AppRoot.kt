@@ -94,14 +94,14 @@ import com.resonance.app.ui.theme.ResType
 import com.resonance.app.ui.theme.ResonanceTheme
 import com.resonance.app.ui.theme.rememberReduceMotion
 
-private data class Tab(val route: String, val label: String, val icon: ImageVector, val match: String)
+private data class Tab(val route: String, val label: String, val icon: ImageVector, val match: String, val part: ColorPart)
 
 private val TABS = listOf(
-    Tab("metronome", "Metronome", Icons.Rounded.Timer, "metronome"),
-    Tab("tune", "Tune", Icons.Rounded.Tune, "tune"),
-    Tab("tools/0", "Tools", Icons.Rounded.Piano, "tools"),
-    Tab("recordings", "Recordings", Icons.Rounded.Mic, "recording"),
-    Tab("settings", "Settings", Icons.Rounded.Settings, "settings"),
+    Tab("metronome", "Metronome", Icons.Rounded.Timer, "metronome", ColorPart.METRONOME),
+    Tab("tune", "Tune", Icons.Rounded.Tune, "tune", ColorPart.TUNER),
+    Tab("tools/0", "Tools", Icons.Rounded.Piano, "tools", ColorPart.TOOLS),
+    Tab("recordings", "Recordings", Icons.Rounded.Mic, "recording", ColorPart.RECORDINGS),
+    Tab("settings", "Settings", Icons.Rounded.Settings, "settings", ColorPart.APP),
 )
 
 @Composable
@@ -124,6 +124,7 @@ fun AppRoot(vm: MainViewModel) {
         settings.accentIndex, settings.themeMode,
         launcherAccent = if (settings.matchLauncher) launcher else null,
         byronColors = if (settings.byron) settings.byronColors else null,
+        byronLevel = settings.byronLevel,
     ) {
         Box(Modifier.fillMaxSize().background(Paper)) {
             when {
@@ -139,6 +140,21 @@ fun AppRoot(vm: MainViewModel) {
 private fun MainScaffold(vm: MainViewModel) {
     val session = vm.session
     val nav = rememberNavController()
+    // With Byron's colors the area behind the screens (and the bottom bar) takes the open section's color.
+    val openRoute = nav.currentBackStackEntryAsState().value?.destination?.route ?: "metronome"
+    val sectionPart = when {
+        openRoute.startsWith("metronome") || openRoute == "setups" -> ColorPart.METRONOME
+        openRoute == "tune" -> ColorPart.TUNER
+        openRoute.startsWith("tools") -> ColorPart.TOOLS
+        openRoute.startsWith("recording") -> ColorPart.RECORDINGS
+        else -> ColorPart.APP
+    }
+    val sectionColor = com.resonance.app.ui.theme.LocalPartColors.current?.get(sectionPart)
+    val base = com.resonance.app.ui.theme.LocalBasePaper.current
+    val sectionBg by androidx.compose.animation.animateColorAsState(
+        if (sectionColor == null) base else com.resonance.app.ui.theme.sectionPaper(base, sectionColor, com.resonance.app.ui.theme.LocalByronLevel.current),
+        tween(250), label = "section",
+    )
     val settings by session.settings.collectAsStateWithLifecycle()
     val summary by session.activeSummary.collectAsStateWithLifecycle()
     val any by session.anyActive.collectAsStateWithLifecycle()
@@ -164,7 +180,7 @@ private fun MainScaffold(vm: MainViewModel) {
 
     Box(Modifier.fillMaxSize()) {
         Scaffold(
-            containerColor = Paper,
+            containerColor = sectionBg,
             bottomBar = {
                 Column {
                     val active = buildSet {
@@ -175,7 +191,9 @@ private fun MainScaffold(vm: MainViewModel) {
                     // Short breaks (the gap between interval notes, a re-tap) don't make the dots or Stop flicker.
                     val shownActive = rememberLingering(active) { old, new -> old.containsAll(new) && new.size < old.size }
                     val shownSummary = rememberLingering(summary) { old, new -> new.isBlank() && old.isNotBlank() }
-                    PartAccent(ColorPart.BAR) { BottomBar(nav, shownActive, shownSummary) { session.stopAll() } }
+                    androidx.compose.runtime.CompositionLocalProvider(com.resonance.app.ui.theme.LocalPaper provides sectionBg) {
+                        PartAccent(ColorPart.BAR, tintSurfaces = false) { BottomBar(nav, shownActive, shownSummary) { session.stopAll() } }
+                    }
                 }
             },
         ) { pad ->
@@ -193,10 +211,10 @@ private fun MainScaffold(vm: MainViewModel) {
                 composable("recording/{id}", listOf(navArgument("id") { type = NavType.StringType })) {
                     PartAccent(ColorPart.RECORDINGS) { RecordingDetailScreen(vm, nav, it.arguments?.getString("id") ?: "") }
                 }
-                composable("settings") { SettingsScreen(vm, nav) }
-                composable("setups") { SetupsScreen(vm, nav) }
-                composable("about") { AboutScreen() }
-                composable("byron") { ByronColorsScreen(vm) }
+                composable("settings") { PartAccent(ColorPart.APP) { SettingsScreen(vm, nav) } }
+                composable("setups") { PartAccent(ColorPart.METRONOME) { SetupsScreen(vm, nav) } }
+                composable("about") { PartAccent(ColorPart.APP) { AboutScreen() } }
+                composable("byron") { PartAccent(ColorPart.APP) { ByronColorsScreen(vm) } }
             }
         }
         // Non-interactive beat pulse overlay.
@@ -214,6 +232,7 @@ private fun BottomBar(nav: NavHostController, activeTabs: Set<String>, summary: 
     val accent = LocalAccent.current
     val onAccent = com.resonance.app.ui.theme.LocalOnAccent.current
     val hair = InkHairline
+    val parts = com.resonance.app.ui.theme.LocalPartColors.current
     val route = nav.currentBackStackEntryAsState().value?.destination?.route ?: "metronome"
     // Paper-colored bar with a hairline on top: the accent is kept for the selected tab and Stop.
     Row(
@@ -240,6 +259,27 @@ private fun BottomBar(nav: NavHostController, activeTabs: Set<String>, summary: 
                     },
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
             ) {
+                val own = parts?.get(t.part)
+                if (own != null) {
+                    // Byron's colors: every tab always shows its section's color, and the open one sits in a
+                    // filled pill of it, so the colors double as a map of the app.
+                    val fill by androidx.compose.animation.core.animateFloatAsState(if (selected) 1f else 0f, tween(200), label = "tab")
+                    Box(
+                        Modifier.size(width = 52.dp, height = 32.dp)
+                            .background(own.copy(alpha = 0.16f + 0.84f * fill), androidx.compose.foundation.shape.RoundedCornerShape(16.dp)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        androidx.compose.material3.Icon(
+                            t.icon, contentDescription = null, modifier = Modifier.size(22.dp),
+                            tint = androidx.compose.ui.graphics.lerp(own, onAccentFor(own), fill),
+                        )
+                        if (running) Box(
+                            Modifier.align(Alignment.TopEnd).offset(x = (-6).dp, y = 3.dp).size(7.dp)
+                                .background(if (selected) onAccentFor(own) else own, androidx.compose.foundation.shape.CircleShape),
+                        )
+                    }
+                    return@Column
+                }
                 Box(
                     Modifier.width(20.dp).height(2.dp)
                         .background(if (selected) accent else Color.Transparent, androidx.compose.foundation.shape.RoundedCornerShape(1.dp)),

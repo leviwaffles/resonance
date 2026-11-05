@@ -34,6 +34,8 @@ data class Settings(
     /** Byron's colors: a bright color per part of the app, replacing the accent when on. */
     val byron: Boolean = false,
     val byronColors: Map<ColorPart, Int> = ByronColors.defaults,
+    /** How much of each color washes into backgrounds and cards: 0 some, 1 more, 2 most. */
+    val byronLevel: Int = 1,
 ) {
     val tuning: Tuning = Tuning(a4, temperament, key, custom)
 }

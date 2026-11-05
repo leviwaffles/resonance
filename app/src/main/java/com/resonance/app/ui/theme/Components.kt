@@ -117,7 +117,7 @@ fun ScreenColumn(title: String? = null, modifier: Modifier = Modifier, content: 
         modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        if (title != null) Text(title, style = ResType.title, color = Ink, maxLines = 1, softWrap = false, modifier = Modifier.padding(top = 8.dp))
+        if (title != null) ScreenTitle(title, Modifier.padding(top = 8.dp))
         content()
         Spacer(Modifier.height(24.dp))
     }
@@ -322,7 +322,7 @@ fun ToolColumn(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(title, style = ResType.title, color = Ink, maxLines = 1, softWrap = false, modifier = Modifier.weight(1f))
+            ScreenTitle(title, Modifier.weight(1f))
             actions()
         }
         content()
@@ -610,4 +610,22 @@ private fun Modifier.pressScale(source: MutableInteractionSource): Modifier {
         if (pressed) 0.95f else 1f, spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium), label = "press",
     )
     return graphicsLayer { scaleX = s; scaleY = s }
+}
+
+/**
+ * A screen's title. With Byron's colors on it's drawn in the section's color with a matching bar in front, so
+ * each part of the app is recognisable at a glance (and matches its tab in the bottom bar).
+ */
+@Composable
+fun ScreenTitle(title: String, modifier: Modifier = Modifier) {
+    if (LocalPartColors.current == null) {
+        Text(title, style = ResType.title, color = Ink, maxLines = 1, softWrap = false, modifier = modifier)
+        return
+    }
+    val accent = LocalAccent.current
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.width(5.dp).height(22.dp).background(accent, RoundedCornerShape(3.dp)))
+        Spacer(Modifier.width(10.dp))
+        Text(title, style = ResType.title.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Normal), color = accent, maxLines = 1, softWrap = false)
+    }
 }

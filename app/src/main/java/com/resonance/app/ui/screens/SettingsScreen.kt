@@ -106,7 +106,7 @@ fun SettingsScreen(vm: MainViewModel, nav: NavController) {
             })
             Caption(if (s.byron) "On: a bright color for each part of the app." else "Off. Tap to pick a bright color for each part of the app.")
         }
-        ResCard {
+        com.resonance.app.ui.theme.PartAccent(com.resonance.app.data.ColorPart.TUNER) { ResCard {
             Text("Tuning", style = ResType.label)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Caption("Reference A4")
@@ -132,14 +132,14 @@ fun SettingsScreen(vm: MainViewModel, nav: NavController) {
                 Choice("Meter", s.tunerView == com.resonance.app.data.TunerView.METER, { session.updateSettings { it.copy(tunerView = com.resonance.app.data.TunerView.METER) } }, Modifier.weight(1f), compact = true)
                 Choice("History", s.tunerView == com.resonance.app.data.TunerView.HISTORY, { session.updateSettings { it.copy(tunerView = com.resonance.app.data.TunerView.HISTORY) } }, Modifier.weight(1f), compact = true)
             }
-        }
-        ResCard {
+        } }
+        com.resonance.app.ui.theme.PartAccent(com.resonance.app.data.ColorPart.METRONOME) { ResCard {
             Text("Metronome", style = ResType.label)
             Caption("Default click sound")
             FlowChoices(ClickSound.values().map { it.label }, s.clickSound.ordinal) { i -> session.updateSettings { it.copy(clickSound = ClickSound.values()[i]) } }
             ToggleRow("Haptic tick", "Vibrate on each beat", s.haptics) { v -> session.updateSettings { it.copy(haptics = v) } }
             ToggleRow("Screen pulse", "Subtle flash on each beat", s.screenPulse) { v -> session.updateSettings { it.copy(screenPulse = v) } }
-        }
+        } }
         ResCard {
             Text("Audio", style = ResType.label)
             Caption("Output follows the device\u2019s current route. Headphones are recommended when tuning with the metronome or drone running.")

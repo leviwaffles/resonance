@@ -133,6 +133,7 @@ fun ResonanceTheme(
     mode: ThemeMode = ThemeMode.SYSTEM,
     launcherAccent: Color? = null,
     byronColors: Map<ColorPart, Int>? = null,
+    byronLevel: Int = 1,
     content: @Composable () -> Unit,
 ) {
     val dark = isDark(mode)
@@ -173,6 +174,7 @@ fun ResonanceTheme(
     CompositionLocalProvider(
         LocalAccent provides accent, LocalOnAccent provides onAccent, LocalPaper provides bg,
         LocalInk provides ink, LocalCardColor provides card, LocalDark provides dark, LocalPartColors provides parts,
+        LocalByronLevel provides byronLevel, LocalBasePaper provides bg, LocalBaseCard provides card,
     ) {
         MaterialTheme(
             colorScheme = scheme,
@@ -195,17 +197,40 @@ val LocalPartColors = compositionLocalOf<Map<ColorPart, Color>?> { null }
 @ReadOnlyComposable
 fun partColor(part: ColorPart): Color = LocalPartColors.current?.get(part) ?: LocalAccent.current
 
-/** Draws [content] with [part]'s Byron color as the accent; changes nothing when Byron's colors are off. */
+/** How strongly section colors wash into backgrounds and cards (0 some, 1 more, 2 most). */
+val LocalByronLevel = compositionLocalOf { 1 }
+/** The plain background and card colors, before any section tint. */
+val LocalBasePaper = compositionLocalOf { PaperLight }
+val LocalBaseCard = compositionLocalOf { Color.White }
+
+/** The background of a section drawn in [color] at Byron [level]. */
+fun sectionPaper(base: Color, color: Color, level: Int): Color = lerp(base, color, listOf(0f, 0.10f, 0.20f)[level.coerceIn(0, 2)])
+
+/** A card inside a section drawn in [color] at Byron [level]. */
+fun sectionCard(base: Color, color: Color, level: Int): Color = lerp(base, color, listOf(0f, 0.07f, 0.14f)[level.coerceIn(0, 2)])
+
+/**
+ * Draws [content] with [part]'s Byron color as the accent. With [tintSurfaces] the background and cards take a
+ * wash of it too (how much depends on the color amount). Changes nothing when Byron's colors are off.
+ */
 @Composable
-fun PartAccent(part: ColorPart, content: @Composable () -> Unit) {
+fun PartAccent(part: ColorPart, tintSurfaces: Boolean = true, content: @Composable () -> Unit) {
     val color = LocalPartColors.current?.get(part)
     if (color == null) { content(); return }
     val on = onAccentFor(color)
+    val level = LocalByronLevel.current
+    val paper = if (tintSurfaces) sectionPaper(LocalBasePaper.current, color, level) else LocalPaper.current
+    val card = if (tintSurfaces) sectionCard(LocalBaseCard.current, color, level) else LocalCardColor.current
     val scheme = MaterialTheme.colorScheme.copy(
         primary = color, onPrimary = on, secondary = color, onSecondary = on,
         primaryContainer = color, onPrimaryContainer = on,
+        background = paper, surface = paper, secondaryContainer = paper, surfaceVariant = paper,
+        surfaceContainer = paper, surfaceContainerLow = paper, surfaceContainerLowest = paper,
+        surfaceContainerHigh = card, surfaceContainerHighest = card,
     )
-    CompositionLocalProvider(LocalAccent provides color, LocalOnAccent provides on) {
+    CompositionLocalProvider(
+        LocalAccent provides color, LocalOnAccent provides on, LocalPaper provides paper, LocalCardColor provides card,
+    ) {
         MaterialTheme(colorScheme = scheme, typography = MaterialTheme.typography, shapes = MaterialTheme.shapes, content = content)
     }
 }

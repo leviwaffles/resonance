@@ -52,6 +52,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.resonance.app.MainViewModel
 import com.resonance.app.data.ByronColors
 import com.resonance.app.data.ColorPart
+import com.resonance.app.data.ThemeMode
 import com.resonance.app.ui.theme.AccentButton
 import com.resonance.app.ui.theme.Caption
 import com.resonance.app.ui.theme.CardColor
@@ -61,6 +62,7 @@ import com.resonance.app.ui.theme.LocalDark
 import com.resonance.app.ui.theme.ResCard
 import com.resonance.app.ui.theme.ResType
 import com.resonance.app.ui.theme.ScreenColumn
+import com.resonance.app.ui.theme.Segmented
 import com.resonance.app.ui.theme.ToggleRow
 import com.resonance.app.ui.theme.accentForDark
 import com.resonance.app.ui.theme.onAccentFor
@@ -85,6 +87,18 @@ fun ByronColorsScreen(vm: MainViewModel) {
                 s.byron,
             ) { v -> session.updateSettings { it.copy(byron = v) } }
             PaletteStrip(s.byronColors.values.map(::shown))
+            ToggleRow("Dark mode", "Same as the Appearance setting", dark) { v ->
+                session.updateSettings { it.copy(themeMode = if (v) ThemeMode.DARK else ThemeMode.LIGHT) }
+            }
+            Label("Color amount")
+            Segmented(listOf("Some", "More", "Most"), s.byronLevel, { i -> session.updateSettings { it.copy(byronLevel = i) } })
+            Caption(
+                when (s.byronLevel) {
+                    0 -> "Colors on buttons, titles and tabs only."
+                    1 -> "Each section's background and cards take a wash of its color too."
+                    else -> "Strong washes of color on every section."
+                },
+            )
         }
         ResCard {
             Text("Which color each part uses", style = ResType.label)

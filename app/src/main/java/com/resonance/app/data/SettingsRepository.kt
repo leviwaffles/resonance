@@ -44,6 +44,7 @@ class SettingsRepository(private val context: Context) {
         val launcher = booleanPreferencesKey("match_launcher")
         val byron = booleanPreferencesKey("byron")
         val byronColors = stringPreferencesKey("byron_colors")
+        val byronLevel = intPreferencesKey("byron_level")
     }
 
     private inline fun <reified T : Enum<T>> String?.toEnum(default: T): T =
@@ -73,6 +74,7 @@ class SettingsRepository(private val context: Context) {
             matchLauncher = this[K.launcher] ?: d.matchLauncher,
             byron = this[K.byron] ?: d.byron,
             byronColors = ByronColors.decode(this[K.byronColors]),
+            byronLevel = (this[K.byronLevel] ?: d.byronLevel).coerceIn(0, 2),
         )
     }
 
@@ -98,6 +100,7 @@ class SettingsRepository(private val context: Context) {
         this[K.launcher] = s.matchLauncher
         this[K.byron] = s.byron
         this[K.byronColors] = ByronColors.encode(s.byronColors)
+        this[K.byronLevel] = s.byronLevel
     }
 
     val settings: Flow<Settings> = store.data.map { it.toSettings() }.catch { emit(Settings()) }
